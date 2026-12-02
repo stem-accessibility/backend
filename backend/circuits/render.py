@@ -1,0 +1,105 @@
+"""Optional preview: compile the CircuiTikZ document when a TeX engine is installed.
+
+The Cloud Run image has no TeX, so there `render_document` answers `available: false` and the page
+hides the rendered view; the CircuiTikZ source is always produced. With a PDF-to-SVG converter the
+preview is an SVG; otherwise it is the PDF plus a PNG picture of it drawn with pypdfium2.
+
+CIRCUITS_RENDER=off turns rendering off; TEX_ENGINE picks tectonic, pdflatex or lualatex (default:
+the first one found).
+"""
+
+import base64
+import io
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from backend.circuits.schemas import RenderResult
+
+COMPILE_TIMEOUT_S = 90
+
+_ENGINES = {
+    "tectonic": lambda tex, out: ["tectonic", "--outdir", str(out), str(tex)],
+    "pdflatex": lambda tex, out: ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
+                                  f"-output-directory={out}", str(tex)],
+    "lualatex": lambda tex, out: ["lualatex", "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
+                                  f"-output-directory={out}", str(tex)],
+}
+
+
+def find_engine() -> str | None:
+    if os.environ.get("CIRCUITS_RENDER", "auto") == "off":
+        return None
+    choice = os.environ.get("TEX_ENGINE", "auto")
+    candidates = list(_ENGINES) if choice == "auto" else [choice]
+    return next((e for e in candidates if e in _ENGINES and shutil.which(e)), None)
+
+
+def _pdf_to_svg(pdf: Path) -> bytes | None:
+    svg = pdf.with_suffix(".svg")
+    if shutil.which("pdftocairo"):
+        cmd = ["pdftocairo", "-svg", str(pdf), str(svg)]
+    elif shutil.which("dvisvgm"):
+        cmd = ["dvisvgm", "--pdf", "-o", str(svg), str(pdf)]
+    elif shutil.which("pdf2svg"):
+        cmd = ["pdf2svg", str(pdf), str(svg)]
+    else:
+        return None
+    result = subprocess.run(cmd, capture_output=True, timeout=COMPILE_TIMEOUT_S)
+    return svg.read_bytes() if result.returncode == 0 and svg.exists() else None
+
+
+def _pdf_to_png(pdf: Path) -> bytes | None:
+    try:
+        import pypdfium2 as pdfium
+
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            img = doc[0].render(scale=3).to_pil()
+        finally:
+            doc.close()
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=True)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
+def render_document(document: str) -> RenderResult:
+    engine = find_engine()
+    if engine is None:
+        reason = (
+            "Rendering is turned off (CIRCUITS_RENDER=off)."
+            if os.environ.get("CIRCUITS_RENDER") == "off"
+            else "No TeX engine is installed on this server, so only the CircuiTikZ source is available."
+        )
+        return RenderResult(available=False, error=reason)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        tex = out / "circuit.tex"
+        tex.write_text(document, encoding="utf-8")
+        try:
+            result = subprocess.run(
+                _ENGINES[engine](tex, out), cwd=out, capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S
+            )
+        except subprocess.TimeoutExpired:
+            return RenderResult(available=False, engine=engine, error=f"{engine} timed out.")
+
+        pdf = out / "circuit.pdf"
+        if result.returncode != 0 or not pdf.exists():
+            log = (result.stdout + result.stderr).strip().splitlines()
+            return RenderResult(available=False, engine=engine, error="\n".join(log[-15:]) or f"{engine} failed.")
+
+        svg = _pdf_to_svg(pdf)
+        if svg is not None:
+            return RenderResult(available=True, engine=engine, svg_base64=base64.b64encode(svg).decode("ascii"))
+        png = _pdf_to_png(pdf)
+        return RenderResult(
+            available=True,
+            engine=engine,
+            pdf_base64=base64.b64encode(pdf.read_bytes()).decode("ascii"),
+            png_base64=base64.b64encode(png).decode("ascii") if png else None,
+        )
