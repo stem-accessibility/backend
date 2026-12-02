@@ -180,6 +180,7 @@ class TactileResult(BaseModel):
     key_svg: str | None  # the facing key page (produced whenever the schematic is)
     violations: list[str]  # each names the failing guide rule
     extensions: list[str]  # choices the guide does not cover (ours)
+    key: list[str] = []  # the key page's rows as print text, for braille files and screen readers
 
 
 class ConvertMeta(BaseModel):

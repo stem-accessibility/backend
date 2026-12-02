@@ -17,6 +17,8 @@ _LETTERS = dict(
 )
 _DIGITS = dict(zip("1234567890", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚"))
 NUMBER_SIGN = "⠼"
+OPEN_QUOTE = "⠦"
+CLOSE_QUOTE = "⠴"
 LETTER_SIGN = "⠰"
 SPACE = "⠀"
 
@@ -39,8 +41,7 @@ _PUNCT = {
     "*": "⠐⠔",
     "&": "⠈⠯",
     "_": "⠨⠤",
-    '"': "⠦",
-    "#": "⠨⠼",
+    "#": "⠸⠹",
     "%": "⠨⠴",
     "@": "⠈⠁",
 }
@@ -68,9 +69,20 @@ def to_braille_notes(text: str) -> tuple[str, list[str]]:
     out: list[str] = []
     dropped: list[str] = []
     in_number = False
+    quote_open = False
     text = "".join(_SPELLED.get(ch, ch) for ch in text.replace("\t", " ")) if text else ""
-    for ch in text:
+    for k, ch in enumerate(text):
         c = ch.lower()
+        if c == '"':
+            in_number = False
+            out.append(CLOSE_QUOTE if quote_open else OPEN_QUOTE)
+            quote_open = not quote_open
+            continue
+        if c == "." and not in_number and text[k + 1:k + 2].isdigit():
+            # A number that starts with its decimal point: the number sign comes first (".5" -> #.e).
+            out.extend([NUMBER_SIGN, _PUNCT["."]])
+            in_number = True
+            continue
         if c in _DIGITS:
             if not in_number:
                 out.append(NUMBER_SIGN)

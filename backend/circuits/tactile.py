@@ -945,9 +945,8 @@ def _wrap(text: str, max_chars: int) -> list[str]:
 KEY_BRAILLE_PITCH = BR_H + 8.0
 
 
-def _build_key(ir: CircuitIR, logic: LogicAnalysis, title: str, notes: list[str], extensions: list[str],
-               overflow: list[str]) -> list[Prim]:
-    prims = _title_prims(f"key: {title}", notes, extensions) + _mark_prims()
+def _key_rows(ir: CircuitIR, logic: LogicAnalysis) -> list[tuple[str, str]]:
+    """The key page's rows as (braille source, print text): inputs, parts, outputs, next states."""
     names = {n.id: n.label for n in ir.nodes}
     ins: dict[str, list[str]] = {}
     for e in sorted(ir.edges, key=lambda e: (e.target, e.pin or 0)):
@@ -983,6 +982,13 @@ def _build_key(ir: CircuitIR, logic: LogicAnalysis, title: str, notes: list[str]
                 rows.append((f"output {n.label} from {' '.join(src)}", f"Output {n.label} from {', '.join(src)}"))
     for e in logic.next_state:
         rows.append((f"next {e.name[:-1]} = {e.text}", f"Next {e.name[:-1]} (after the clock) = {e.text}"))
+    return rows
+
+
+def _build_key(ir: CircuitIR, logic: LogicAnalysis, title: str, notes: list[str], extensions: list[str],
+               overflow: list[str]) -> list[Prim]:
+    prims = _title_prims(f"key: {title}", notes, extensions) + _mark_prims()
+    rows = _key_rows(ir, logic)
     x0, x1 = sp.PAGE_MARGIN, sp.PAGE_W - sp.PAGE_MARGIN
     width = x1 - x0
     y = sp.SCHEMATIC_TOP
@@ -1066,9 +1072,10 @@ def _generate(ir: CircuitIR, logic: LogicAnalysis) -> TactileResult:
         break
     if notes:
         extensions.extend(dict.fromkeys(notes))
+    key_text = [pr for _, pr in _key_rows(ir, logic)]
     if drawing is None or violations:
         return TactileResult(schematic_svg=None, key_svg=None, violations=violations or ["Tactile graphic blocked."],
-                             extensions=extensions)
+                             extensions=extensions, key=key_text)
 
     overflow: list[str] = []
     kp = _build_key(ir, logic, title, notes, extensions, overflow)
@@ -1079,4 +1086,5 @@ def _generate(ir: CircuitIR, logic: LogicAnalysis) -> TactileResult:
         key_svg=_svg(kp, f"key: {title}", "Key page facing the tactile schematic."),
         violations=key_viol,
         extensions=extensions,
+        key=key_text,
     )
