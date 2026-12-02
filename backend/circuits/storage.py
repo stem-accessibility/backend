@@ -198,12 +198,13 @@ def _meta(previous, sent) -> dict:
                        timings_ms={}).model_dump(mode="json")
 
 
-def prepare_for_save(json_data, previous_json_data=None) -> dict:
+def prepare_for_save(json_data, previous_json_data=None, render: bool = True) -> dict:
     """The json_data to store for a circuit row, rebuilt from the netlist the client sent.
 
     Kept from the client: the netlist (checked) and the description text. Kept from the previous
     save: the rendered preview, when the netlist did not change, and the extraction metadata.
-    Everything else is recomputed here. Raises CircuitDataError.
+    Everything else is recomputed here. With render=False a changed netlist is not compiled with
+    TeX (for previews while editing). Raises CircuitDataError.
     """
     sent = circuit_of(json_data)
     if sent is None:
@@ -214,13 +215,20 @@ def prepare_for_save(json_data, previous_json_data=None) -> dict:
 
     prev = circuit_of(previous_json_data) or {}
     prev_netlist = stored_netlist(previous_json_data)
+    def fresh() -> RenderResult:
+        if not render:
+            return RenderResult(available=False, error="The preview image is made when the circuit is saved.")
+        return render_document(latex.document)
+
+    rendered = None
     if prev_netlist is not None and prev_netlist == netlist and isinstance(prev.get("render"), dict):
         try:
-            render = RenderResult.model_validate(prev["render"])
+            kept = RenderResult.model_validate(prev["render"])
+            rendered = kept if kept.available else None  # try again if it never rendered
         except ValidationError:
-            render = render_document(latex.document)
-    else:
-        render = render_document(latex.document)
+            pass
+    if rendered is None:
+        rendered = fresh()
 
     result = ConvertResponse(
         netlist=netlist,
@@ -229,7 +237,7 @@ def prepare_for_save(json_data, previous_json_data=None) -> dict:
         logic=logic,
         latex=latex,
         description=_description(sent.get("description"), prev.get("description"), netlist, logic),
-        render=render,
+        render=rendered,
         tactile=tactile,
         meta=ConvertMeta.model_validate(_meta(prev.get("meta"), sent.get("meta"))),
     )

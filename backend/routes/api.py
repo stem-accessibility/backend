@@ -150,7 +150,7 @@ class _CircuitRejected(Exception):
         self.problems = problems
 
 
-def circuit_json_for_save(json_data, previous_json_data=None) -> dict:
+def circuit_json_for_save(json_data, previous_json_data=None, render: bool = True) -> dict:
     """The json_data to store for a circuit row.
 
     Every derived view (connections, truth tables, tactile SVG, LaTeX, preview) is rebuilt on the
@@ -169,7 +169,7 @@ def circuit_json_for_save(json_data, previous_json_data=None) -> dict:
         except ValueError:
             previous_json_data = None
     try:
-        return prepare_for_save(json_data, previous_json_data)
+        return prepare_for_save(json_data, previous_json_data, render=render)
     except CircuitDataError as e:
         raise _CircuitRejected(e.problems)
 

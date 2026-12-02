@@ -164,8 +164,41 @@ def process_extract_chart_job(job: Job, payload: dict):
             pass
 
 
+def process_circuit_job(job: Job, payload: dict):
+    """Circuit image -> netlist, every view and a description. The image is never returned."""
+    from backend.circuits.jobs import CircuitJobError, read_circuit_image
+
+    try:
+        result = read_circuit_image(base64.b64decode(payload["image_b64"]))
+    except CircuitJobError as e:
+        fail_job(job, str(e))
+        return
+    complete_job(job, result)
+
+
+def process_edit_circuit_job(job: Job, payload: dict):
+    """A circuit changed by an instruction in words. Nothing is saved; the editor shows the result."""
+    from backend.circuits.jobs import CircuitJobError, edit_circuit
+
+    try:
+        result = edit_circuit(payload.get("netlist"), payload.get("instruction"))
+    except CircuitJobError as e:
+        fail_job(job, str(e))
+        return
+    result["flowchart_id"] = payload.get("flowchart_id")
+    complete_job(job, result)
+
+
 def process_job(job: Job):
     payload = json.loads(job.payload or "{}")
+
+    if job.type == "process_circuit":
+        process_circuit_job(job, payload)
+        return
+
+    if job.type == "edit_circuit":
+        process_edit_circuit_job(job, payload)
+        return
 
     if job.type == "extract_chart":
         process_extract_chart_job(job, payload)

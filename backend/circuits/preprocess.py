@@ -10,6 +10,10 @@ import io
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 
+# A small file can still decode into a huge bitmap; refuse it before decoding.
+MAX_PIXELS = 40_000_000
+
+
 class ImageError(ValueError):
     pass
 
@@ -17,7 +21,11 @@ class ImageError(ValueError):
 def preprocess_image(data: bytes, max_side: int) -> bytes:
     try:
         img = Image.open(io.BytesIO(data))
+        if img.width * img.height > MAX_PIXELS:
+            raise ImageError("The image has too many pixels. Use one under 40 megapixels.")
         img.load()
+    except Image.DecompressionBombError as e:
+        raise ImageError("The image has too many pixels. Use one under 40 megapixels.") from e
     except (UnidentifiedImageError, OSError) as e:
         raise ImageError("The file is not a readable image. Use PNG, JPEG, WebP or GIF.") from e
 
