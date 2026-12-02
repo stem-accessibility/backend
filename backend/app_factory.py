@@ -41,6 +41,21 @@ def cors_origin_patterns(value: str) -> list:
     return compiled
 
 
+def register_json_errors(app):
+    """Answer the errors Flask raises on its own (unknown route, wrong method, body too large) as
+    JSON like every other API error, instead of Flask's HTML pages."""
+    from flask import jsonify
+    from werkzeug.exceptions import HTTPException
+
+    messages = {404: "Not found", 405: "Method not allowed", 413: "The upload is too large"}
+
+    def as_json(e: HTTPException):
+        return jsonify({"error": messages.get(e.code, e.name)}), e.code
+
+    for code in messages:
+        app.register_error_handler(code, as_json)
+
+
 def create_app():
     load_dotenv()
 
@@ -83,6 +98,8 @@ def create_app():
     app.register_blueprint(api_bp)
     app.register_blueprint(charts_bp)
     app.register_blueprint(guest_bp)
+
+    register_json_errors(app)
 
     # Schema changes go through Alembic (`flask db upgrade`, see README). create_all()
     # is only a convenience for throwaway local SQLite databases.
