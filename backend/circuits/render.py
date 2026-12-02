@@ -103,3 +103,31 @@ def render_document(document: str) -> RenderResult:
             pdf_base64=base64.b64encode(pdf.read_bytes()).decode("ascii"),
             png_base64=base64.b64encode(png).decode("ascii") if png else None,
         )
+
+
+def _warm_up() -> int:
+    """`python -m backend.circuits.render`: compile a sample with every kind of part.
+
+    Run it at image build time to fill Tectonic's package cache (TECTONIC_CACHE_DIR), so a running
+    instance never downloads TeX packages. Exits 1 when nothing could be rendered.
+    """
+    from backend.circuits.circuitikz import generate_circuitikz
+    from backend.circuits.schemas import Gate, Netlist, Output
+
+    sample = Netlist(
+        is_logic_circuit=True, title="Warm-up", inputs=["A", "B", "S", "CLK"],
+        gates=[
+            Gate(id="XOR1", type="XOR", inputs=["A", "B"]),
+            Gate(id="NAND1", type="NAND", inputs=["A", "B"]),
+            Gate(id="MUX1", type="MUX", inputs=["XOR1", "NAND1", "S"], pins=["D0", "D1", "S0"]),
+            Gate(id="DFF1", type="DFF", inputs=["MUX1", "CLK"], pins=["D", "CLK"]),
+        ],
+        outputs=[Output(name="Q", source="DFF1")], source_style="printed", confidence=1.0, notes=[],
+    )
+    result = render_document(generate_circuitikz(sample).document)
+    print(f"engine: {result.engine or 'none'}; rendered: {result.available}" + ("" if result.available else f"; {result.error}"))
+    return 0 if result.available else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(_warm_up())
