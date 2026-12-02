@@ -108,3 +108,88 @@ def complete(
             if attempt < retries:
                 time.sleep(retry_delay * attempt)
     raise RuntimeError(f"LLM call failed after {retries} attempts: {str(last_err)[:300]} {repr(last_err.__cause__)[:200] if last_err and last_err.__cause__ else ''}".strip())
+
+
+# --- Structured output (circuits) ---------------------------------------------------------------
+#
+# Circuit reading asks the model to fill in a Pydantic schema. The model is chosen per call:
+# `google/...` models keep the routing above (Gemini directly when GEMINI_API_KEY is set), and any
+# other model, such as the Claude Haiku default for circuits, goes through OpenRouter, because
+# Gemini's endpoint only serves Gemini models.
+
+# Circuits default to Claude Haiku 5.5: it is the model the circuit prompts were tested on the
+# most, not a requirement. Set LLM_MODEL_CIRCUIT to use another model.
+CIRCUIT_DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+MODEL_CIRCUIT = os.environ.get("LLM_MODEL_CIRCUIT") or CIRCUIT_DEFAULT_MODEL
+
+_openrouter_client: Optional[OpenAI] = None
+
+
+class LLMError(RuntimeError):
+    """A model call failed. The message is safe to show to the person."""
+
+
+def openrouter_configured() -> bool:
+    return bool(_env_key("ACCESSFLOW_OPENROUTER_API_KEY"))
+
+
+def can_route(model: str) -> bool:
+    """True when some configured provider can serve `model`."""
+    if model.startswith("google/") and using_gemini():
+        return True
+    return openrouter_configured()
+
+
+def _client_for(model: str):
+    """(client, model name to send, provider name) for one call."""
+    global _openrouter_client
+    if model.startswith("google/") and using_gemini():
+        return get_client(), _model_name(model), "gemini"
+    if not openrouter_configured():
+        raise LLMError(f"The AI model {model} needs ACCESSFLOW_OPENROUTER_API_KEY, which is not set.")
+    if _openrouter_client is None:
+        _openrouter_client = OpenAI(base_url=OPENROUTER_BASE_URL, api_key=_env_key("ACCESSFLOW_OPENROUTER_API_KEY"))
+    return _openrouter_client, model, "openrouter"
+
+
+def structured_completion(schema, *, system: str, content, model: str, effort: Optional[str] = None,
+                          max_tokens: int = 16000):
+    """Ask `model` to answer with an instance of the Pydantic `schema` and return it.
+
+    `content` is the user message: a string, or a list of OpenAI content parts (text and
+    image_url). `effort` ("low", "medium", "high") is sent as reasoning effort to OpenRouter and
+    ignored elsewhere. Raises LLMError with a message that can be shown to the person.
+    """
+    import openai
+    from pydantic import ValidationError
+
+    client, name, provider = _client_for(model)
+    kwargs = {
+        "model": name,
+        "max_tokens": max_tokens,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "response_format": schema,
+    }
+    if effort and provider == "openrouter":
+        kwargs["extra_body"] = {"reasoning": {"effort": effort}}
+    try:
+        completion = client.beta.chat.completions.parse(**kwargs)
+    except openai.AuthenticationError as e:
+        raise LLMError("The AI provider rejected the API key.") from e
+    except openai.RateLimitError as e:
+        raise LLMError("The AI provider's rate limit was reached. Wait a moment and try again.") from e
+    except openai.APIStatusError as e:
+        raise LLMError(f"The AI provider returned an error ({e.status_code}).") from e
+    except openai.APIConnectionError as e:
+        raise LLMError("Could not reach the AI provider.") from e
+    except (openai.LengthFinishReasonError, openai.ContentFilterFinishReasonError, ValidationError) as e:
+        raise LLMError("The model's answer was cut off or not in the expected format.") from e
+
+    if not completion.choices:
+        raise LLMError("The AI provider returned no answer.")
+    message = completion.choices[0].message
+    if getattr(message, "refusal", None):
+        raise LLMError("The model declined to process this request.")
+    if message.parsed is None:
+        raise LLMError("The model did not answer in the expected format.")
+    return message.parsed
