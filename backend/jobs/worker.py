@@ -189,8 +189,68 @@ def process_edit_circuit_job(job: Job, payload: dict):
     complete_job(job, result)
 
 
+def _lecture_deck(payload):
+    from backend.models import LectureDeck
+
+    return (LectureDeck.query.filter_by(deck_id=payload.get("deck_id"))
+            .filter(LectureDeck.deleted_at.is_(None)).first())
+
+
+def process_detect_lecture_slide_job(job: Job, payload: dict):
+    """Find the circuits on one lecture slide; draft boxes are added to the slide."""
+    from backend.jobs.lecture_decks import DeckJobError, detect_slide, mark_slide_failed
+    from backend.models import LectureSlide
+
+    deck = _lecture_deck(payload)
+    slide = LectureSlide.query.filter_by(deck_id=deck.deck_id, page=payload.get("page")).first() if deck else None
+    if slide is None:
+        fail_job(job, "The slide is gone")
+        return
+    try:
+        result = detect_slide(deck, slide)
+    except DeckJobError as e:
+        fail_job(job, str(e))
+        return
+    except Exception as e:
+        db.session.rollback()
+        mark_slide_failed(deck.deck_id, slide.page, f"Finding circuits failed: {e}")
+        raise
+    complete_job(job, result)
+
+
+def process_lecture_diagram_job(job: Job, payload: dict):
+    """Read the circuit in one box on a lecture slide; the result waits for the TA's review."""
+    from backend.jobs.lecture_decks import DeckJobError, mark_failed, process_diagram
+    from backend.models import LectureDiagram
+
+    deck = _lecture_deck(payload)
+    diagram = (LectureDiagram.query.filter_by(deck_id=deck.deck_id, diagram_id=payload.get("diagram_id")).first()
+               if deck else None)
+    if diagram is None:
+        fail_job(job, "The box is gone")
+        return
+    try:
+        result = process_diagram(deck, diagram)
+    except DeckJobError as e:
+        fail_job(job, str(e))
+        return
+    except Exception as e:
+        db.session.rollback()
+        mark_failed(diagram.diagram_id, f"Reading the circuit failed: {e}")
+        raise
+    complete_job(job, result)
+
+
 def process_job(job: Job):
     payload = json.loads(job.payload or "{}")
+
+    if job.type == "detect_lecture_slide":
+        process_detect_lecture_slide_job(job, payload)
+        return
+
+    if job.type == "process_lecture_diagram":
+        process_lecture_diagram_job(job, payload)
+        return
 
     if job.type == "process_circuit":
         process_circuit_job(job, payload)

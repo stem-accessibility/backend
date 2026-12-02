@@ -9,9 +9,11 @@ from backend.routes.charts import charts_bp
 from backend.routes.jobs import jobs_bp
 from backend.routes.guest import guest_bp
 from backend.routes.circuits import circuits_bp
+from backend.routes.lecture_decks import lecture_decks_bp
 from backend.db import db, migrate
 from backend.models import (
     Flowchart,
+    LectureDeck,
     LongDescription,
     Job,
     StudyAccount,
@@ -100,6 +102,7 @@ def create_app():
     app.register_blueprint(charts_bp)
     app.register_blueprint(guest_bp)
     app.register_blueprint(circuits_bp)
+    app.register_blueprint(lecture_decks_bp)
 
     register_json_errors(app)
 
