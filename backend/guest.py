@@ -159,4 +159,7 @@ def validate_payload(data: dict):
         }
     except ValueError as e:
         return None, str(e)
+    if clean["flowchart_type"] == "circuit":
+        # Circuits need an account: they are built by the circuit pipeline, which guests can't use.
+        return None, "Sign in to save a circuit"
     return clean, None
