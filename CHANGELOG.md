@@ -20,6 +20,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
     changed. Needs `ACCESSFLOW_OPENROUTER_API_KEY`; falls back to the Gemini default without it.
   - `backend/llm.py` gains `structured_completion()` (pydantic-typed answers).
   - Circuit research event types (`Create_Circuit`, `Circuit_*_Viewed`, `Circuit_Edited`, ...).
+  - Hourly allowances per person (`CIRCUIT_JOBS_PER_HOUR`, `DECK_*_PER_HOUR`) are counted from
+    recent rows in the jobs table, so they hold across Cloud Run instances. TeX previews run with a
+    minimal environment (no API keys); `TEX_ENV_PASSTHROUGH` adds names when a deployment needs them.
 - Lecture decks ([docs/lecture-decks.md](docs/lecture-decks.md)): a TA uploads a PDF or links
   Google Slides, Drive or Dropbox, checks the circuits found on each slide, confirms each as its own
   circuit STEM image, and shares the deck at `/d/<slug>`. Routes under `/lecture-decks`, kept apart
