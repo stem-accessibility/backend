@@ -214,6 +214,18 @@ class CircuitJobTests(unittest.TestCase):
         with _Env(CIRCUIT_JOBS_PER_HOUR="1"):
             self.assertEqual(self.upload().status_code, 201)
 
+    def test_a_failed_read_keeps_no_copy_of_the_image(self):
+        from backend.circuits.pipeline import PipelineError
+
+        failures = [mock.patch("backend.circuits.jobs.run_pipeline", side_effect=PipelineError("Could not read it.")),
+                    mock.patch("backend.circuits.jobs.run_pipeline", side_effect=RuntimeError("unexpected"))]
+        for failure in failures:
+            with self.subTest(failure=failure), failure, mock.patch("backend.jobs.worker.log"):  # quiet
+                job_id = self.upload().get_json()["job_id"]
+            self.assertEqual(self.job(job_id)["status"], "failed")
+            with self.app.app_context():
+                self.assertEqual(db.session.get(Job, job_id).payload, "{}")
+
     def test_an_unexpected_error_is_logged_not_shown(self):
         secret = RuntimeError("connect to postgres://user:pw@db/internal failed")
         with mock.patch("backend.circuits.jobs.run_pipeline", side_effect=secret), \
