@@ -12,6 +12,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 _tmp = tempfile.mkdtemp()
 os.environ["AUTH_MODE"] = "dev"
@@ -35,12 +36,11 @@ except Exception:
 import httpx  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from backend import guest as guest_mod  # noqa: E402
 from backend.app_factory import create_app  # noqa: E402
 from backend.circuits import slides as slides_mod  # noqa: E402
 from backend.circuits.slides import DeckError, check_url, download_url, fetch_link, suggest_mapping  # noqa: E402
 from backend.db import db  # noqa: E402
-from backend.models import Flowchart, LectureDeck, StemImage  # noqa: E402
+from backend.models import Flowchart, Job, LectureDeck, StemImage  # noqa: E402
 
 
 def slide(kind: int) -> Image.Image:
@@ -95,7 +95,9 @@ class DeckFlowTests(unittest.TestCase):
         assert cls.app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite:///")  # never a real database
 
     def setUp(self):
-        guest_mod.limiter.reset()
+        with self.app.app_context():  # allowances are counted from job rows
+            Job.query.delete()
+            db.session.commit()
         self.env = _Env(CIRCUITS_MOCK="1", RUN_JOBS_INLINE="1")
         self.env.__enter__()
 
@@ -233,6 +235,31 @@ class DeckFlowTests(unittest.TestCase):
             self.assertEqual(self.c.post(f"/lecture-decks/{d['deck_id']}/slides/1/detect").status_code, 201)
             r = self.c.post(f"/lecture-decks/{d['deck_id']}/slides/2/detect")
         self.assertEqual(r.status_code, 429)
+
+    def test_adding_and_re_pulling_decks_share_an_hourly_allowance(self):
+        with _Env(DECK_CREATES_PER_HOUR="2"):
+            d = self.make_deck()
+            self.assertEqual(self.upload(pdf(0, 1), path=f"/lecture-decks/{d['deck_id']}/resync").status_code, 200)
+            self.assertEqual(self.upload(pdf(0, 1)).status_code, 429)
+            self.assertEqual(self.upload(pdf(0, 1), path=f"/lecture-decks/{d['deck_id']}/resync").status_code, 429)
+        with self.app.app_context():
+            kinds = sorted(json.loads(j.payload)["kind"]
+                           for j in Job.query.filter_by(type="render_lecture_slides", owner_id="dev-user"))
+            self.assertEqual(kinds, ["create", "resync"])
+            self.assertEqual(Job.query.filter_by(type="render_lecture_slides", status="queued").count(), 0)
+
+    def test_checking_a_linked_deck_has_an_hourly_allowance(self):
+        d = self.make_deck()
+        with self.app.app_context():
+            deck = LectureDeck.query.filter_by(deck_id=d["deck_id"]).first()
+            deck.source_kind, deck.source_url = "link", "https://example.edu/week3.pdf"
+            db.session.commit()
+        unreachable = mock.patch("backend.routes.lecture_decks._render_upload_or_link",
+                                 side_effect=DeckError("The link took too long to download."))
+        with _Env(DECK_CHECKS_PER_HOUR="1"), unreachable:
+            r = self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1")
+            self.assertEqual(r.get_json()["status"], "unreachable")
+            self.assertEqual(self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1").status_code, 429)
 
     def test_boxes_are_replaced_moved_and_removed(self):
         d = self.make_deck()

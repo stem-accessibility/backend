@@ -5,7 +5,8 @@ Nothing here saves a circuit: that is POST or PUT /flowcharts with flowchart_typ
 which rebuilds every view from the netlist.
 
 Circuits need an account. The model comes from LLM_MODEL_CIRCUIT on the server, never from a
-request, and each person gets a rolling hourly allowance of AI calls.
+request, and each person gets a rolling hourly allowance of AI calls, counted from the jobs table
+(backend/jobs/quota.py) so it holds across instances.
 """
 import base64
 import json
@@ -15,7 +16,7 @@ from flask import Blueprint, g, jsonify, request
 
 from backend.auth import require_auth
 from backend.db import db
-from backend.guest import limiter
+from backend.jobs import quota
 from backend.jobs.retention import purge_quietly
 from backend.models import Job
 from backend.routes.api import CIRCUIT_TYPE, get_owned_flowchart_or_404
@@ -24,6 +25,7 @@ from backend.routes.jobs import run_inline_if_enabled
 circuits_bp = Blueprint("circuits", __name__)
 
 CIRCUIT_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+CIRCUIT_AI_JOB_TYPES = ("process_circuit", "edit_circuit")
 
 
 def _int_env(name, default):
@@ -47,8 +49,8 @@ def _error(status, msg, **extra):
 
 
 def _allowed():
-    """One shared allowance for every circuit AI call a person makes (reading, changing, slides)."""
-    return limiter.allow("circuit-ai:" + str(g.user_id), circuit_jobs_per_hour())
+    """One shared hourly allowance for reading and changing circuits (lecture decks have their own)."""
+    return quota.within(g.user_id, CIRCUIT_AI_JOB_TYPES, circuit_jobs_per_hour())
 
 
 def _queue(job_type, payload):

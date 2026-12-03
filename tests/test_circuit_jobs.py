@@ -4,6 +4,7 @@ Uses the offline mock model (CIRCUITS_MOCK=1) and runs jobs inline, against a th
 with dev auth; never touches a real database or an AI model.
     .venv/bin/python -m unittest tests.test_circuit_jobs -v
 """
+import datetime
 import io
 import json
 import os
@@ -35,7 +36,6 @@ except Exception:
 
 from PIL import Image  # noqa: E402
 
-from backend import guest as guest_mod  # noqa: E402
 from backend.app_factory import create_app  # noqa: E402
 from backend.circuits.model import MockProvider, ProviderError  # noqa: E402
 from backend.db import db  # noqa: E402
@@ -88,7 +88,9 @@ class CircuitJobTests(unittest.TestCase):
         assert cls.app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite:///")  # never a real database
 
     def setUp(self):
-        guest_mod.limiter.reset()
+        with self.app.app_context():  # allowances are counted from job rows
+            Job.query.delete()
+            db.session.commit()
         self.env = _Env(CIRCUITS_MOCK="1", RUN_JOBS_INLINE="1")
         self.env.__enter__()
 
@@ -191,6 +193,26 @@ class CircuitJobTests(unittest.TestCase):
         with _Env(CIRCUIT_JOBS_PER_HOUR="1"):
             self.assertEqual(self.upload().status_code, 201)
             self.assertEqual(self.upload().status_code, 429)
+
+    def add_job(self, job_type, owner="dev-user", minutes_ago=0):
+        """A job row as another instance would have written it."""
+        with self.app.app_context():
+            when = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(minutes=minutes_ago)
+            db.session.add(Job(type=job_type, payload="{}", status="done", owner_id=owner, created_at=when))
+            db.session.commit()
+
+    def test_allowance_counts_job_rows_from_every_instance(self):
+        self.add_job("edit_circuit")  # changing and reading share the allowance
+        with _Env(CIRCUIT_JOBS_PER_HOUR="2"):
+            self.assertEqual(self.upload().status_code, 201)
+            self.assertEqual(self.upload().status_code, 429)
+
+    def test_allowance_ignores_old_jobs_other_people_and_other_types(self):
+        self.add_job("process_circuit", minutes_ago=61)
+        self.add_job("process_circuit", owner="someone-else")
+        self.add_job("process_upload")
+        with _Env(CIRCUIT_JOBS_PER_HOUR="1"):
+            self.assertEqual(self.upload().status_code, 201)
 
     # --- changing a circuit in words ------------------------------------------------------
 

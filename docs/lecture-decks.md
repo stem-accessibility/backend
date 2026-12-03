@@ -44,8 +44,12 @@ reads them.
   A failed job marks its slide or box `error` with a message. A slide or box left `finding` or
   `processing` longer than `JOB_TIMEOUT_SECONDS` can be started again.
 - **Bounded cost.** Each box is read at most twice; moving the box starts again. Decks have their
-  own hourly allowance of model calls per person (`DECK_AI_CALLS_PER_HOUR`, 120), and adding or
-  re-pulling decks has another (`DECK_CREATES_PER_HOUR`, 20).
+  own hourly allowance of model calls per person (`DECK_AI_CALLS_PER_HOUR`, 120), adding or
+  re-pulling decks has another (`DECK_CREATES_PER_HOUR`, 20), and so does checking a linked deck
+  for changes (`DECK_CHECKS_PER_HOUR`, 30). Allowances are counted from recent rows in the jobs
+  table (`jobs/quota.py`), so they hold across Cloud Run instances. Rendering and checking run
+  inside the request, so each adds a finished row (`render_lecture_slides`,
+  `check_lecture_slides`) just to be counted.
 - **Nothing dropped silently.** Confirming answers 409 and saves nothing when the circuit, the
   short alt or the long description is missing, and lists which (`missing`).
 - **Separate images.** A confirmed diagram's STEM image gets its own copy of the crop, so editing

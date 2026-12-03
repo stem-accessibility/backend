@@ -58,7 +58,9 @@ warnings}`, the fields the create page and editor fill in. The image is never re
 dropped from the job row when the job ends (`jobs/retention.py`). Nothing is saved until the person
 saves through `POST` or `PUT /flowcharts`.
 
-Reading and changing share an hourly allowance per person (`CIRCUIT_JOBS_PER_HOUR`, 30).
+Reading and changing share an hourly allowance per person (`CIRCUIT_JOBS_PER_HOUR`, 30), counted
+from that person's `process_circuit` and `edit_circuit` rows in the jobs table in the last hour
+(`jobs/quota.py`), so it holds across Cloud Run instances.
 Images that decode to more than 40 megapixels are refused before decoding.
 
 ## The model

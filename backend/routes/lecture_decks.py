@@ -18,9 +18,9 @@ from flask import Blueprint, g, jsonify, request
 from backend.auth import require_auth
 from backend.circuits.slides import DeckError, clean_box, suggest_mapping
 from backend.db import db
-from backend.guest import limiter
 from backend.image_store import get_store, to_data_url
 from backend.jobs import lecture_decks as work
+from backend.jobs import quota
 from backend.models import Flowchart, LectureDeck, LectureDiagram, LectureSlide
 from backend.routes.api import (
     CIRCUIT_TYPE,
@@ -41,6 +41,12 @@ MAX_ALT = 1000
 MAX_SUMMARY = 20000
 STAGES = ("finding", "boxes", "review", "overview")
 
+# Hourly allowances per person, counted from the jobs table (backend/jobs/quota.py). Model calls
+# are jobs already; rendering and checking slides run inside the request and add a row of their own.
+DECK_AI_JOB_TYPES = ("detect_lecture_slide", "process_lecture_diagram")
+RENDER_JOB_TYPE = "render_lecture_slides"  # a new deck, or a new version pulled for one
+CHECK_JOB_TYPE = "check_lecture_slides"    # a linked deck checked for changes
+
 
 def _int_env(name, default):
     try:
@@ -52,7 +58,16 @@ def _int_env(name, default):
 def circuit_ai_allowed():
     """A deck makes many model calls (one per slide, one per box), so decks get their own hourly
     allowance per person (DECK_AI_CALLS_PER_HOUR, 120) apart from single-circuit reads."""
-    return limiter.allow("deck-ai:" + str(g.user_id), _int_env("DECK_AI_CALLS_PER_HOUR", 120))
+    return quota.within(g.user_id, DECK_AI_JOB_TYPES, _int_env("DECK_AI_CALLS_PER_HOUR", 120))
+
+
+def _render_allowed(kind, deck_id=None):
+    """Creating a deck and pulling a new version both render every slide: DECK_CREATES_PER_HOUR (20)
+    covers the two together. Records the attempt when allowed."""
+    if not quota.within(g.user_id, (RENDER_JOB_TYPE,), _int_env("DECK_CREATES_PER_HOUR", 20)):
+        return False
+    quota.record(g.user_id, RENDER_JOB_TYPE, {"kind": kind, "deck_id": deck_id})
+    return True
 
 
 def _error(status, msg, **extra):
@@ -198,7 +213,7 @@ def _read_pdf_upload():
 def create_deck():
     """Create a deck from a PDF (multipart `file`, optional `title`) or a link (JSON {url, title?}).
     The slides are rendered before this answers; finding circuits is started per slide after."""
-    if not limiter.allow("deck-create:" + str(g.user_id), _int_env("DECK_CREATES_PER_HOUR", 20)):
+    if not _render_allowed("create"):
         return _error(429, "You have added a lot of decks in the last hour. Please wait a while and try again.")
     body = request.get_json(silent=True) or {}
     try:
@@ -655,8 +670,9 @@ def check_deck(deck_id):
     fresh = deck.checked_at and datetime.utcnow() - deck.checked_at < timedelta(minutes=_int_env("DECK_CHECK_MINUTES", 10))
     if deck.check_json and fresh and request.args.get("force") != "1":
         return jsonify(json.loads(deck.check_json)), 200
-    if not limiter.allow("deck-check:" + str(g.user_id), _int_env("DECK_CHECKS_PER_HOUR", 30)):
+    if not quota.within(g.user_id, (CHECK_JOB_TYPE,), _int_env("DECK_CHECKS_PER_HOUR", 30)):
         return _error(429, "The slides were checked a lot in the last hour. Please wait a while.")
+    quota.record(g.user_id, CHECK_JOB_TYPE, {"deck_id": deck.deck_id})
     try:
         rendered, _ = _render_upload_or_link(url=deck.source_url)
         now = {s.page: s.hash for s in rendered}
@@ -681,7 +697,7 @@ def prepare_resync(deck_id):
     deck = _deck_or_none(deck_id)
     if not deck:
         return _error(404, "Deck not found")
-    if not limiter.allow("deck-create:" + str(g.user_id), _int_env("DECK_CREATES_PER_HOUR", 20)):
+    if not _render_allowed("resync", deck.deck_id):
         return _error(429, "You have pulled a lot of slides in the last hour. Please wait a while and try again.")
     try:
         data, filename = _read_pdf_upload()
