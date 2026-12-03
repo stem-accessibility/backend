@@ -70,6 +70,7 @@ def render_pdf(data: bytes) -> list[RenderedSlide]:
             str(lim["width"]), str(lim["max_height"]), str(lim["max_pages"]), str(lim["memory_mb"]),
             str(lim["timeout_s"]),
         ]
+        # Only what the child needs to start Python: it never sees API keys or DATABASE_URL.
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONPATH": str(_ROOT)}
         try:
             proc = subprocess.run(args, cwd=tmp, env=env, capture_output=True, timeout=lim["timeout_s"] + 5)

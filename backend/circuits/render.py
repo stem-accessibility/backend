@@ -5,7 +5,7 @@ hides the rendered view; the CircuiTikZ source is always produced. With a PDF-to
 preview is an SVG; otherwise it is the PDF plus a PNG picture of it drawn with pypdfium2.
 
 CIRCUITS_RENDER=off turns rendering off; TEX_ENGINE picks tectonic, pdflatex or lualatex (default:
-the first one found).
+the first one found). TeX runs with a minimal environment (`tex_env`), so it never sees API keys.
 """
 
 import base64
@@ -23,6 +23,15 @@ COMPILE_TIMEOUT_S = 90
 
 log = logging.getLogger(__name__)
 
+# All that TeX and the PDF-to-SVG converters see of the server's environment. Everything else (the
+# AI provider keys, DATABASE_URL, Supabase settings) is left out: a TeX run needs none of it.
+_TEX_ENV_KEYS = (
+    "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
+    "XDG_CACHE_HOME", "TECTONIC_CACHE_DIR",  # where tectonic keeps the TeX bundle it downloaded
+    "TEXMFHOME", "TEXMFVAR", "TEXMFCONFIG", "TEXMFCACHE", "TEXMFCNF",
+    "SSL_CERT_FILE", "SSL_CERT_DIR",
+)
+
 _ENGINES = {
     "tectonic": lambda tex, out: ["tectonic", "--outdir", str(out), str(tex)],
     "pdflatex": lambda tex, out: ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
@@ -30,6 +39,17 @@ _ENGINES = {
     "lualatex": lambda tex, out: ["lualatex", "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape",
                                   f"-output-directory={out}", str(tex)],
 }
+
+
+def tex_env() -> dict[str, str]:
+    """The environment for TeX subprocesses: the names in _TEX_ENV_KEYS, plus any listed in
+    TEX_ENV_PASSTHROUGH (comma-separated; for example HTTPS_PROXY, when tectonic has to download its
+    bundle through a proxy)."""
+    extra = [k.strip() for k in os.environ.get("TEX_ENV_PASSTHROUGH", "").split(",") if k.strip()]
+    env = {k: os.environ[k] for k in (*_TEX_ENV_KEYS, *extra) if os.environ.get(k)}
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.setdefault("HOME", tempfile.gettempdir())
+    return env
 
 
 def find_engine() -> str | None:
@@ -50,7 +70,7 @@ def _pdf_to_svg(pdf: Path) -> bytes | None:
         cmd = ["pdf2svg", str(pdf), str(svg)]
     else:
         return None
-    result = subprocess.run(cmd, capture_output=True, timeout=COMPILE_TIMEOUT_S)
+    result = subprocess.run(cmd, capture_output=True, timeout=COMPILE_TIMEOUT_S, env=tex_env())
     return svg.read_bytes() if result.returncode == 0 and svg.exists() else None
 
 
@@ -86,7 +106,8 @@ def render_document(document: str) -> RenderResult:
         tex.write_text(document, encoding="utf-8")
         try:
             result = subprocess.run(
-                _ENGINES[engine](tex, out), cwd=out, capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S
+                _ENGINES[engine](tex, out), cwd=out, capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S,
+                env=tex_env(),
             )
         except subprocess.TimeoutExpired:
             return RenderResult(available=False, engine=engine, error="The preview took too long to compile.")

@@ -83,8 +83,12 @@ any OpenRouter model that accepts images and structured outputs.
 
 `circuits/render.py` looks for `tectonic`, `pdflatex` or `lualatex` (`TEX_ENGINE` picks one;
 `CIRCUITS_RENDER=off` turns rendering off). pdflatex and lualatex run with `-no-shell-escape`, and
-every compile has a timeout. With no engine, the LaTeX view shows the source only and says why.
-The preview is kept across saves while the netlist is unchanged.
+every compile has a timeout. TeX and the PDF-to-SVG converter run with a minimal environment
+(`PATH`, `HOME`, locale, TeX and Tectonic cache settings, certificate paths), so they never see the
+AI keys or `DATABASE_URL`; add names to `TEX_ENV_PASSTHROUGH` (comma-separated) if a deployment
+needs more, such as `HTTPS_PROXY`. A failed compile is logged on the server and the page says only
+that the preview could not be compiled. With no engine, the LaTeX view shows the source only and
+says why. The preview is kept across saves while the netlist is unchanged.
 
 The Docker image ships without a TeX engine. To turn previews on for Cloud Run, add Tectonic to the
 Dockerfile and fill its package cache at build time so instances never download TeX packages:
