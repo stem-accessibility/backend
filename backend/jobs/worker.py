@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 import tempfile
@@ -15,6 +16,8 @@ from backend.pipeline.pipeline2 import process_image
 from backend.routes.api import json_to_mermaid
 
 POLL_SECONDS = int(os.getenv("WORKER_POLL_SECONDS", "2"))
+
+log = logging.getLogger(__name__)
 
 
 def utc_now_naive():
@@ -164,6 +167,21 @@ def process_extract_chart_job(job: Job, payload: dict):
             pass
 
 
+# Circuit and lecture deck jobs show their error to the person. Errors they expect are written for
+# that (CircuitJobError, DeckJobError); anything else goes to the server log with its traceback, and
+# the person sees only one of these fixed messages, never the exception text.
+READ_FAILED = "Reading the circuit failed. Please try again, or enter the circuit by hand."
+EDIT_FAILED = "Changing the circuit failed. Please try again, or edit the netlist by hand."
+DETECT_FAILED = "Finding circuits failed. Please try again, or draw the boxes by hand."
+
+
+def _fail_unexpectedly(job: Job, message: str):
+    """Log the exception being handled and fail the job with a fixed message."""
+    log.exception("Job %s (%s) failed", job.id, job.type)
+    db.session.rollback()
+    fail_job(job, message)
+
+
 def process_circuit_job(job: Job, payload: dict):
     """Circuit image -> netlist, every view and a description. The image is never returned."""
     from backend.circuits.jobs import CircuitJobError, read_circuit_image
@@ -172,6 +190,9 @@ def process_circuit_job(job: Job, payload: dict):
         result = read_circuit_image(base64.b64decode(payload["image_b64"]))
     except CircuitJobError as e:
         fail_job(job, str(e))
+        return
+    except Exception:
+        _fail_unexpectedly(job, READ_FAILED)
         return
     complete_job(job, result)
 
@@ -184,6 +205,9 @@ def process_edit_circuit_job(job: Job, payload: dict):
         result = edit_circuit(payload.get("netlist"), payload.get("instruction"))
     except CircuitJobError as e:
         fail_job(job, str(e))
+        return
+    except Exception:
+        _fail_unexpectedly(job, EDIT_FAILED)
         return
     result["flowchart_id"] = payload.get("flowchart_id")
     complete_job(job, result)
@@ -206,15 +230,16 @@ def process_detect_lecture_slide_job(job: Job, payload: dict):
     if slide is None:
         fail_job(job, "The slide is gone")
         return
+    deck_id, page = deck.deck_id, slide.page
     try:
         result = detect_slide(deck, slide)
     except DeckJobError as e:
         fail_job(job, str(e))
         return
-    except Exception as e:
-        db.session.rollback()
-        mark_slide_failed(deck.deck_id, slide.page, f"Finding circuits failed: {e}")
-        raise
+    except Exception:
+        _fail_unexpectedly(job, DETECT_FAILED)
+        mark_slide_failed(deck_id, page, DETECT_FAILED)
+        return
     complete_job(job, result)
 
 
@@ -229,15 +254,16 @@ def process_lecture_diagram_job(job: Job, payload: dict):
     if diagram is None:
         fail_job(job, "The box is gone")
         return
+    diagram_id = diagram.diagram_id
     try:
         result = process_diagram(deck, diagram)
     except DeckJobError as e:
         fail_job(job, str(e))
         return
-    except Exception as e:
-        db.session.rollback()
-        mark_failed(diagram.diagram_id, f"Reading the circuit failed: {e}")
-        raise
+    except Exception:
+        _fail_unexpectedly(job, READ_FAILED)
+        mark_failed(diagram_id, READ_FAILED)
+        return
     complete_job(job, result)
 
 

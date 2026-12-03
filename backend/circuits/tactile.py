@@ -1018,13 +1018,14 @@ def _build_key(ir: CircuitIR, logic: LogicAnalysis, title: str, notes: list[str]
 
 
 def generate_tactile(ir: CircuitIR, logic: LogicAnalysis) -> TactileResult:
-    """Never raises: any unexpected error becomes a blocked result with an explanation."""
+    """Never raises: any unexpected error is logged and becomes a blocked result with a fixed
+    explanation (violations are shown to the person, so no exception text goes in them)."""
     try:
         return _generate(ir, logic)
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("tactile generation failed")
         return TactileResult(schematic_svg=None, key_svg=None,
-                             violations=[f"Tactile graphic could not be generated ({type(e).__name__}: {e})"], extensions=[])
+                             violations=["The tactile graphic could not be generated for this circuit."], extensions=[])
 
 
 def _generate(ir: CircuitIR, logic: LogicAnalysis) -> TactileResult:

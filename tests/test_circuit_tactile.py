@@ -96,3 +96,13 @@ class KeyTextTests(unittest.TestCase):
 
         r = TactileResult.model_validate({"schematic_svg": None, "key_svg": None, "violations": [], "extensions": []})
         self.assertEqual(r.key, [])
+
+    def test_an_unexpected_error_is_logged_not_shown(self):
+        from unittest import mock
+
+        n = fx.half_adder()
+        with mock.patch("backend.circuits.tactile._generate", side_effect=ValueError("internal detail")), \
+                self.assertLogs("backend.circuits.tactile", level="ERROR"):
+            result = generate_tactile(build_ir(n), analyze(n, 6))
+        self.assertIsNone(result.schematic_svg)
+        self.assertEqual(result.violations, ["The tactile graphic could not be generated for this circuit."])

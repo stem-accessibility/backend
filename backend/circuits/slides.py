@@ -12,6 +12,7 @@ rewritten to their PDF download.
 
 import hashlib
 import ipaddress
+import logging
 import re
 import socket
 import time
@@ -24,6 +25,8 @@ from PIL import Image, ImageOps
 SIMILAR_SLIDE_BITS = 10  # difference-hash distance under which two slides count as "the same slide, edited"
 CROP_PADDING = 15  # in 0..1000 slide units, added on each side of a box before it is read
 MAX_REDIRECTS = 5
+
+log = logging.getLogger(__name__)
 
 
 class DeckError(Exception):
@@ -145,6 +148,16 @@ _GOOGLE_DRIVE = re.compile(r"^https://drive\.google\.com/(?:file/d/|open\?id=)([
 _DROPBOX = re.compile(r"^https://(?:www\.)?dropbox\.com/")
 
 
+def _download_error(e: Exception) -> DeckError:
+    """A network error as a message for the person; the exception itself goes to the log."""
+    log.info("Deck download failed: %r", e)
+    if isinstance(e, httpx.TimeoutException):
+        return DeckError("The link took too long to respond.")
+    if isinstance(e, httpx.ConnectError):
+        return DeckError("Could not connect to the server at that link.")
+    return DeckError("Could not download the deck from that link.")
+
+
 def download_url(url: str) -> str:
     """The URL that returns the deck as a PDF, for share links that point at a viewer page."""
     url = url.strip()
@@ -231,7 +244,7 @@ def fetch_link(url: str, max_bytes: int, timeout: float, resolve=_resolve, trans
             try:
                 r = client.send(request, stream=True)
             except httpx.HTTPError as e:
-                raise DeckError(f"Could not download the deck from that link ({type(e).__name__}).") from e
+                raise _download_error(e) from e
             try:
                 if r.is_redirect:
                     location = r.headers.get("location")
@@ -255,7 +268,7 @@ def fetch_link(url: str, max_bytes: int, timeout: float, resolve=_resolve, trans
                         raise DeckError("The link took too long to download.")
                     chunks.append(chunk)
             except httpx.HTTPError as e:
-                raise DeckError(f"Could not download the deck from that link ({type(e).__name__}).") from e
+                raise _download_error(e) from e
             finally:
                 r.close()
             data = b"".join(chunks)

@@ -9,6 +9,7 @@ Every /lecture-decks route is for the deck's owner only. Kept apart from the sli
 in backend PR #5 (/decks); see docs/lecture-decks.md.
 """
 import json
+import logging
 import os
 import uuid
 from datetime import datetime, timedelta
@@ -34,6 +35,7 @@ from backend.routes.api import (
 from backend.routes.jobs import JOB_TIMEOUT_SECONDS, run_inline_if_enabled
 
 lecture_decks_bp = Blueprint("lecture_decks", __name__)
+log = logging.getLogger(__name__)
 
 MAX_BOXES_PER_SLIDE = 20
 MAX_TITLE = 200
@@ -680,8 +682,12 @@ def check_deck(deck_id):
         changed = [p for p in _pages_with_diagrams(deck) if now.get(p) != then.get(p)]
         result = {"status": "changed" if changed else "unchanged", "changed_slides": changed,
                   "slide_count": {"then": len(then), "now": len(now)}}
-    except DeckError as e:
+    except DeckError as e:  # written for the person
         result = {"status": "unreachable", "message": str(e), "changed_slides": []}
+    except Exception:
+        log.exception("Checking deck %s for changes failed", deck.deck_id)
+        result = {"status": "unreachable", "message": "The slides could not be checked just now.",
+                  "changed_slides": []}
     deck.checked_at = datetime.utcnow()
     result["checked_at"] = _iso(deck.checked_at)
     deck.check_json = json.dumps(result)
@@ -762,11 +768,12 @@ def apply_resync(deck_id):
             old_page = int(m["old"])
             new_page = None if m.get("new") is None else int(m["new"])
             if new_page is not None and new_page not in new_pages:
-                raise ValueError(f"Slide {new_page} is not in the new version of the deck.")
+                return _error(400, f"Slide {new_page} is not in the new version of the deck.")
             by_old[old_page] = {"new": new_page, "changed": bool(m.get("changed", True))}
         find_on = {int(p) for p in find_on}
-    except (TypeError, ValueError, KeyError) as e:
-        return _error(400, str(e) if isinstance(e, ValueError) else "mapping entries are {old, new, changed}")
+    except (TypeError, ValueError, KeyError):
+        return _error(400, "mapping entries are {old, new, changed} with slide numbers, and find_on is a list "
+                           "of slide numbers")
 
     store = get_store()
     changed_targets, unchanged_targets = set(), set()

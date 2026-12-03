@@ -87,7 +87,7 @@ def detect_slide(deck: LectureDeck, slide: LectureSlide) -> dict:
         found = get_provider().detect_circuits(_png(img), "image/png", load_prompt("detect"), DETECT_ASK)
     except (ProviderError, DeckJobError) as e:
         slide.status = "error"
-        slide.detect_error = f"{e} Draw the boxes by hand."
+        slide.detect_error = str(e) if "by hand" in str(e) else f"{e} Draw the boxes by hand."
         db.session.commit()
         raise DeckJobError(slide.detect_error) from e
 

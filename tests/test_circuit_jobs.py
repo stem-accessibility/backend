@@ -214,6 +214,16 @@ class CircuitJobTests(unittest.TestCase):
         with _Env(CIRCUIT_JOBS_PER_HOUR="1"):
             self.assertEqual(self.upload().status_code, 201)
 
+    def test_an_unexpected_error_is_logged_not_shown(self):
+        secret = RuntimeError("connect to postgres://user:pw@db/internal failed")
+        with mock.patch("backend.circuits.jobs.run_pipeline", side_effect=secret), \
+                self.assertLogs("backend.jobs.worker", level="ERROR") as logs:
+            r = self.upload()
+        j = self.job(r.get_json()["job_id"])
+        self.assertEqual(j["status"], "failed")
+        self.assertEqual(j["error"], "Reading the circuit failed. Please try again, or enter the circuit by hand.")
+        self.assertIn("postgres://", "\n".join(logs.output))  # the details stay in the server log
+
     # --- changing a circuit in words ------------------------------------------------------
 
     def test_change_a_saved_circuit_in_words(self):
@@ -229,6 +239,16 @@ class CircuitJobTests(unittest.TestCase):
         # Nothing is saved until the person saves it.
         saved = self.c.get(f"/get/{fid}").get_json()["json_data"]
         self.assertEqual(saved["circuit"]["netlist"]["inputs"], ["A", "B"])
+
+    def test_an_unexpected_error_while_changing_is_logged_not_shown(self):
+        fid = self.save(self.read_circuit())
+        with mock.patch("backend.circuits.jobs.edit_from_prompt", side_effect=KeyError("internal_field")), \
+                self.assertLogs("backend.jobs.worker", level="ERROR"):
+            r = self.c.post(f"/flowcharts/{fid}/circuit/edit", json={"instruction": "add a carry in"})
+        j = self.job(r.get_json()["job_id"])
+        self.assertEqual(j["status"], "failed")
+        self.assertNotIn("internal_field", j["error"])
+        self.assertIn("Changing the circuit failed", j["error"])
 
     def test_change_uses_the_unsaved_netlist_when_sent(self):
         fid = self.save(self.read_circuit())

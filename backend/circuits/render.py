@@ -10,6 +10,7 @@ the first one found).
 
 import base64
 import io
+import logging
 import os
 import shutil
 import subprocess
@@ -19,6 +20,8 @@ from pathlib import Path
 from backend.circuits.schemas import RenderResult
 
 COMPILE_TIMEOUT_S = 90
+
+log = logging.getLogger(__name__)
 
 _ENGINES = {
     "tectonic": lambda tex, out: ["tectonic", "--outdir", str(out), str(tex)],
@@ -86,12 +89,15 @@ def render_document(document: str) -> RenderResult:
                 _ENGINES[engine](tex, out), cwd=out, capture_output=True, text=True, timeout=COMPILE_TIMEOUT_S
             )
         except subprocess.TimeoutExpired:
-            return RenderResult(available=False, engine=engine, error=f"{engine} timed out.")
+            return RenderResult(available=False, engine=engine, error="The preview took too long to compile.")
 
         pdf = out / "circuit.pdf"
         if result.returncode != 0 or not pdf.exists():
-            log = (result.stdout + result.stderr).strip().splitlines()
-            return RenderResult(available=False, engine=engine, error="\n".join(log[-15:]) or f"{engine} failed.")
+            # The TeX log is for the server log, not the page: it holds paths and engine output.
+            tail = (result.stdout + result.stderr).strip().splitlines()[-15:]
+            log.warning("%s exited with %s:\n%s", engine, result.returncode, "\n".join(tail))
+            return RenderResult(available=False, engine=engine,
+                                error="The preview could not be compiled. The CircuiTikZ source is still available.")
 
         svg = _pdf_to_svg(pdf)
         if svg is not None:

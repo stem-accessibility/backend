@@ -229,6 +229,31 @@ class DeckFlowTests(unittest.TestCase):
         self.assertIn("Draw the boxes by hand", j["error"])
         self.assertEqual(self.deck(d["deck_id"])["slides"][0]["status"], "error")
 
+    def test_an_unexpected_error_while_finding_is_logged_not_shown(self):
+        d = self.make_deck()
+        broken = mock.Mock()
+        broken.detect_circuits.side_effect = RuntimeError("Traceback at /srv/app/secret.py")
+        with mock.patch("backend.circuits.model.get_provider", return_value=broken), \
+                self.assertLogs("backend.jobs.worker", level="ERROR"):
+            j = self.detect(d["deck_id"])
+        self.assertEqual(j["status"], "failed")
+        self.assertNotIn("/srv/app", j["error"])
+        slide = self.deck(d["deck_id"])["slides"][0]
+        self.assertEqual(slide["status"], "error")
+        self.assertEqual(slide["detect_error"], "Finding circuits failed. Please try again, or draw the boxes by hand.")
+
+    def test_an_unexpected_error_while_reading_a_box_is_logged_not_shown(self):
+        d = self.make_deck()
+        diagram_id = self.boxes(d["deck_id"], 1, [{"box": [250, 300, 750, 800]}]).get_json()["diagrams"][0]["diagram_id"]
+        with mock.patch("backend.circuits.jobs.read_circuit_image", side_effect=OSError("/var/secret: denied")), \
+                self.assertLogs("backend.jobs.worker", level="ERROR"):
+            j = self.job(self.read(d["deck_id"], diagram_id))
+        self.assertEqual(j["status"], "failed")
+        self.assertNotIn("/var/secret", j["error"])
+        box = next(x for x in self.deck(d["deck_id"])["diagrams"] if x["diagram_id"] == diagram_id)
+        self.assertEqual(box["status"], "error")
+        self.assertNotIn("/var/secret", box["error"])
+
     def test_model_calls_have_an_hourly_allowance(self):
         d = self.make_deck()
         with _Env(DECK_AI_CALLS_PER_HOUR="1"):
@@ -260,6 +285,19 @@ class DeckFlowTests(unittest.TestCase):
             r = self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1")
             self.assertEqual(r.get_json()["status"], "unreachable")
             self.assertEqual(self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1").status_code, 429)
+
+    def test_an_unexpected_error_while_checking_is_logged_not_shown(self):
+        d = self.make_deck()
+        with self.app.app_context():
+            deck = LectureDeck.query.filter_by(deck_id=d["deck_id"]).first()
+            deck.source_kind, deck.source_url = "link", "https://example.edu/week3.pdf"
+            db.session.commit()
+        with mock.patch("backend.routes.lecture_decks._render_upload_or_link",
+                        side_effect=RuntimeError("token=abc123")), \
+                self.assertLogs("backend.routes.lecture_decks", level="ERROR"):
+            r = self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1").get_json()
+        self.assertEqual(r["status"], "unreachable")
+        self.assertEqual(r["message"], "The slides could not be checked just now.")
 
     def test_boxes_are_replaced_moved_and_removed(self):
         d = self.make_deck()
@@ -464,6 +502,10 @@ class DeckFlowTests(unittest.TestCase):
         self.upload(pdf(0, 1), path=f"/lecture-decks/{deck_id}/resync")
         r = self.c.post(f"/lecture-decks/{deck_id}/resync/apply", json={"mapping": [{"old": 1, "new": 7}]})
         self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json()["error"], "Slide 7 is not in the new version of the deck.")
+        r = self.c.post(f"/lecture-decks/{deck_id}/resync/apply", json={"mapping": [{"old": "one", "new": 1}]})
+        self.assertEqual(r.status_code, 400)
+        self.assertNotIn("invalid literal", r.get_json()["error"])  # no Python error text
         self.assertEqual(self.c.delete(f"/lecture-decks/{deck_id}/resync").status_code, 200)
         self.assertFalse(self.deck(deck_id)["has_pending_resync"])
 
@@ -568,6 +610,23 @@ class LinkTests(unittest.TestCase):
                 fetch_link("https://example.edu/w.pdf", 1000, 5, resolve=resolve,
                            transport=httpx.MockTransport(lambda request, r=response: r))
             self.assertIn(message, str(e.exception))
+
+    def test_network_errors_are_named_in_plain_words(self):
+        resolve = self.resolver({"example.edu": [self.PUBLIC]})
+        cases = [
+            (httpx.ConnectTimeout("timed out connecting to 93.184.216.34:443"), "took too long"),
+            (httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] internal detail"), "Could not connect"),
+            (httpx.RemoteProtocolError("peer closed connection"), "Could not download"),
+        ]
+        for error, message in cases:
+            def handler(request, error=error):
+                raise error
+
+            with self.subTest(message=message), self.assertRaises(DeckError) as e:
+                fetch_link("https://example.edu/w.pdf", 1000, 5, resolve=resolve, transport=httpx.MockTransport(handler))
+            self.assertIn(message, str(e.exception))
+            self.assertNotIn(type(error).__name__, str(e.exception))
+            self.assertNotIn("internal detail", str(e.exception))
 
     def test_the_real_resolver_refuses_localhost(self):
         with self.assertRaises(DeckError):
