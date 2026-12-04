@@ -47,7 +47,7 @@ def get_guest_image():
 @guest_bp.route("/guest/image", methods=["PUT"])
 @require_guest
 def put_guest_image():
-    """Create the guest's one STEM image, or update it. Always shared publicly; no source image."""
+    """Create the guest's one STEM image, or update it. Shared by link only (not listed in Browse); no source image."""
     try:
         clean, err = validate_payload(request.get_json(silent=True) or {})
         if err:
@@ -71,7 +71,9 @@ def put_guest_image():
         r.image_data_url = None
         r.image_mime = None
         r.image_public = False
-        apply_sharing(r, "public")
+        # "link": a /p/<slug> permalink, but never listed in GET /repo, so anonymous uploads are
+        # not shown to everyone browsing the site until the owner signs in and chooses to list them.
+        apply_sharing(r, "link")
 
         db.session.commit()
         return jsonify(serialize_flowchart(r, include_json=True)), (201 if created else 200)
