@@ -1,7 +1,11 @@
 # STEM-Accessibility backend
 
 Flask API that turns an uploaded flowchart image into an editable, accessible
-representation (Mermaid JSON, alt text and long description).
+representation (Mermaid JSON, alt text and long description). It also reads
+digital logic circuits into a netlist with tactile, tabular, LaTeX and
+described views ([docs/circuits.md](docs/circuits.md)), and lets a TA review
+the circuits in a lecture's slides and share them with students
+([docs/lecture-decks.md](docs/lecture-decks.md)).
 
 Pipeline for an upload: **Google Cloud Vision OCR** (node labels) → **YOLO**
 detection (`backend/pipeline/models/best.pt`, node shapes) → **vision LLM via
@@ -15,7 +19,7 @@ The frontend lives in [`stem-accessibility/frontend`](https://github.com/stem-ac
 | Service | Used for | Config |
 |---|---|---|
 | Supabase | Auth (JWT verification) and Postgres | `SUPABASE_URL`, `SUPABASE_JWT_ISSUER`, `DATABASE_URL` |
-| OpenRouter | Edge inference + summaries | `ACCESSFLOW_OPENROUTER_API_KEY`, `LLM_MODEL_EDGES`, `LLM_MODEL_SUMMARY` |
+| OpenRouter | Edge inference + summaries; circuits and lecture decks | `ACCESSFLOW_OPENROUTER_API_KEY`, `LLM_MODEL_EDGES`, `LLM_MODEL_SUMMARY`, `LLM_MODEL_CIRCUIT` |
 | Google Cloud Vision | OCR | Application Default Credentials (or `GOOGLE_CREDENTIALS`) |
 
 The schema is managed with Alembic (Flask-Migrate); see
@@ -134,6 +138,13 @@ To mimic production: `.venv/bin/gunicorn backend.wsgi:app --bind 127.0.0.1:4999 
 | `RUN_WORKER_IN_PROCESS` | `1` = run a polling worker thread in the web process (always-on hosts; leave `RUN_JOBS_INLINE` unset) |
 | `TRUSTED_PROXY_HOPS` | How many proxies in front of the app append to `X-Forwarded-For` and are trusted when finding the caller's address for rate limits. Default `1` on Cloud Run, `0` elsewhere (the header is ignored). |
 | `JOB_TIMEOUT_SECONDS` | Report a job stuck in `running` as failed after this long (default 900) |
+| `LLM_MODEL_CIRCUIT` | Model for reading and describing circuits, default `anthropic/claude-haiku-5.5` (the one we tested most; any OpenRouter model with images and structured outputs works). Non-Google models need `ACCESSFLOW_OPENROUTER_API_KEY` even when `GEMINI_API_KEY` is set. See [docs/circuits.md](docs/circuits.md). |
+| `CIRCUITS_MOCK` | `1` = offline circuit model that always reads a half adder (local development and tests only; refused on Cloud Run) |
+| `CIRCUITS_RENDER`, `TEX_ENGINE` | `CIRCUITS_RENDER=off` skips the LaTeX preview; `TEX_ENGINE` picks `tectonic`, `pdflatex` or `lualatex` (default: the first one installed) |
+| `MAX_CIRCUIT_IMAGE_BYTES`, `CIRCUIT_JOBS_PER_HOUR` | Circuit upload size (default 10 MB) and reads or changes per person per hour (default 30) |
+| `DECK_MAX_PAGES`, `DECK_MAX_BYTES` | Lecture deck limits: pages (default 20) and PDF size (default 20 MB) |
+| `DECK_RENDER_MEMORY_MB`, `DECK_RENDER_TIMEOUT_S` | Memory (default 1024) and time (default 90) allowed to the process that renders a deck |
+| `DECK_AI_CALLS_PER_HOUR`, `DECK_CREATES_PER_HOUR` | Model calls (default 120) and decks added or re-pulled (default 20) per person per hour. Other deck settings are in [docs/lecture-decks.md](docs/lecture-decks.md). |
 
 `.env` and `*google-key.json` are git-ignored. Never commit credentials.
 
@@ -162,7 +173,9 @@ make migration-status                # current revision + drift check
 ## Jobs
 
 `POST /jobs/process-upload` and `/jobs/generate-summary` create a row in
-`jobs`; the client polls `GET /jobs/<id>`.
+`jobs`; the client polls `GET /jobs/<id>`. Circuits (`process_circuit`,
+`edit_circuit`) and lecture decks (`detect_lecture_slide`,
+`process_lecture_diagram`, one slide or one box each) use the same table.
 
 - **Inline mode** (`RUN_JOBS_INLINE=1`): the job runs before the create call
   returns, so the first poll already sees `done`. This is what lets Cloud Run
