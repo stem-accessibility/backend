@@ -11,7 +11,7 @@ __pycache__
 .DS_Store
 instance
 data
-#*#
+\#*#
 .#*
 *~
 *.swp
