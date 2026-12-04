@@ -30,6 +30,16 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
+### Running commands
+
+Run everything from `backend/` through `make`, which uses `.venv`:
+
+```bash
+make test        # unit tests (unittest discover -s tests)
+make run         # dev server on http://localhost:4999
+make migrate     # see Database migrations
+```
+
 Settings are read from a `.env` file in the repository root (git-ignored, never
 commit it). There are two ways to fill it in.
 
@@ -221,7 +231,7 @@ existing build keeps calling the old URL).
 
 - Anyone with an account can run uploads, which spend the deployment's Vision and
   OpenRouter credits. There is no per-user quota yet.
-- Test coverage is partial: run `.venv/bin/python -m unittest discover -s tests`
+- Test coverage is partial: run `make test`
   (chart extraction, CORS patterns, image store and others); there is no CI yet.
 - The UniChart service (`backend/services/unichart/`) is not deployed. Without
   `UNICHART_URL`, `POST /guest/extract-chart` returns 503.

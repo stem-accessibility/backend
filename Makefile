@@ -1,6 +1,14 @@
-# Usage: make migrate | make migration m="add foo column" | make migration-status
+# Usage: make test | make run | make migrate | make migration m="add foo column" | make migration-status
+VENV := .venv
+PYTHON := $(VENV)/bin/python
+FLASK := $(VENV)/bin/flask
 export FLASK_APP := backend.app_factory:create_app
-FLASK := .venv/bin/flask
+
+test:               ## run the unit tests
+	$(PYTHON) -m unittest discover -s tests
+
+run:                ## start the dev server on http://localhost:4999
+	$(PYTHON) -m backend.app
 
 migrate:            ## apply pending migrations to DATABASE_URL
 	$(FLASK) db upgrade
