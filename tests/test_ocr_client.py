@@ -1,5 +1,6 @@
 """The Vision client is built when OCR first runs, not when the module is imported."""
 
+import importlib
 import os
 import tempfile
 import unittest
@@ -14,7 +15,10 @@ class LazyClientTests(unittest.TestCase):
         self.addCleanup(setattr, ocr, "_client", None)
 
     def test_importing_needs_no_credentials(self):
-        # Importing the module (at the top of this file) already built nothing.
+        # Re-run the module's top level with a client that fails if it is ever built. Before the
+        # change the client was created at import, so this would have raised.
+        with mock.patch.object(ocr.vision, "ImageAnnotatorClient", side_effect=AssertionError("built at import")):
+            importlib.reload(ocr)
         self.assertIsNone(ocr._client)
 
     def test_the_client_is_built_once_on_first_use(self):
