@@ -70,6 +70,7 @@ def put_guest_image():
         r.flowchart_type = clean["flowchart_type"]
         r.image_data_url = None
         r.image_mime = None
+        r.image_id = None
         r.image_public = False
         # "link": a /p/<slug> permalink, but never listed in GET /repo, so anonymous uploads are
         # not shown to everyone browsing the site until the owner signs in and chooses to list them.
