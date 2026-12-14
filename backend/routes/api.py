@@ -139,6 +139,45 @@ def get_owned_flowchart_or_404(flowchart_id: str) -> Flowchart:
     return r
 
 
+CIRCUIT_TYPE = "circuit"
+
+
+class _CircuitRejected(Exception):
+    """A circuit save the server refused; becomes a 400 with the problems listed."""
+
+    def __init__(self, problems):
+        super().__init__(" ".join(problems))
+        self.problems = problems
+
+
+def circuit_json_for_save(json_data, previous_json_data=None, render: bool = True) -> dict:
+    """The json_data to store for a circuit row.
+
+    Every derived view (connections, truth tables, tactile SVG, LaTeX, preview) is rebuilt on the
+    server from the netlist the client sent, so nothing the browser renders is trusted.
+    """
+    from backend.circuits.storage import CircuitDataError, prepare_for_save
+
+    if isinstance(json_data, str):
+        try:
+            json_data = json.loads(json_data)
+        except ValueError:
+            raise _CircuitRejected(["json_data is not valid JSON."])
+    if isinstance(previous_json_data, str):
+        try:
+            previous_json_data = json.loads(previous_json_data)
+        except ValueError:
+            previous_json_data = None
+    try:
+        return prepare_for_save(json_data, previous_json_data, render=render)
+    except CircuitDataError as e:
+        raise _CircuitRejected(e.problems)
+
+
+def circuit_error(e: "_CircuitRejected"):
+    return jsonify({"error": "The circuit can't be saved: " + " ".join(e.problems), "problems": e.problems}), 400
+
+
 # -------------------------
 # Routes
 # -------------------------
@@ -212,6 +251,10 @@ def create_flowchart():
         if existing:
             return error(400, "Flowchart with this ID already exists")
 
+        flowchart_type = data.get("flowchart_type", "unknown")
+        if flowchart_type == CIRCUIT_TYPE:
+            json_data = circuit_json_for_save(json_data)
+
         r = Flowchart(
             flowchart_id=flowchart_id,
             owner_id=g.user_id,
@@ -219,7 +262,7 @@ def create_flowchart():
             summary=summary,
             title=data.get("title"),
             short_alt=short_alt,
-            flowchart_type=data.get("flowchart_type", "unknown"),
+            flowchart_type=flowchart_type,
             image_public=bool(data.get("image_public", False)),
         )
         # The original goes to the image store (not the flowchart row); ImageError -> 400 below.
@@ -258,6 +301,9 @@ def create_flowchart():
         
         return jsonify(serialize_flowchart(r, include_json=False)), 201
 
+    except _CircuitRejected as e:
+        db.session.rollback()
+        return circuit_error(e)
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))
@@ -317,14 +363,23 @@ def update_flowchart(flowchart_id):
     try:
         data = request.get_json(silent=True) or {}
         r = get_owned_flowchart_or_404(flowchart_id)
-
-        had_summary_before = bool(r.summary and r.summary.strip())
         if not r:
             return error(404, "Flowchart not found")
 
+        had_summary_before = bool(r.summary and r.summary.strip())
+
+        # A circuit stays a circuit: its json_data has a different shape from other STEM images.
+        is_circuit = r.flowchart_type == CIRCUIT_TYPE
+        if "flowchart_type" in data and (data["flowchart_type"] == CIRCUIT_TYPE) != is_circuit:
+            if is_circuit:
+                return error(400, "A circuit can't be changed to another image type")
+            return error(400, "An image can't be changed into a circuit; create a new circuit instead")
+
         if "json_data" in data:
             jd = data["json_data"]
-            if isinstance(jd, str):
+            if is_circuit:
+                r.json_data = json.dumps(circuit_json_for_save(jd, r.json_data))
+            elif isinstance(jd, str):
                 # validate
                 json.loads(jd)
                 r.json_data = jd
@@ -369,6 +424,9 @@ def update_flowchart(flowchart_id):
             print("Created artifact snapshot:", snapshot.id)
         return jsonify(serialize_flowchart(r, include_json=True)), 200
 
+    except _CircuitRejected as e:
+        db.session.rollback()
+        return circuit_error(e)
     except ImageError as e:
         db.session.rollback()
         return error(400, str(e))

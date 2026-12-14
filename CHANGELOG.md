@@ -7,6 +7,30 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- Logic circuits as a STEM image type, `circuit` ([docs/circuits.md](docs/circuits.md)). An image of
+  a circuit is read into a netlist by an AI model; connections, Boolean expressions, truth, state and
+  timing tables, a tactile schematic with its key (braille drawn as dots), CircuiTikZ source with an
+  optional rendered preview, and a long description are built from it.
+  - Stored as a `flowchart` row, so sharing, `/p/` links, Browse and the editor work unchanged. On
+    every save the server rebuilds all views from the netlist; a bad netlist is a 400 with
+    `problems`. Guests can't save circuits, and a row can't change into or out of `circuit`.
+  - `GET /circuits/options`, `POST /jobs/process-circuit`, `POST /flowcharts/<id>/circuit/edit`
+    (change a circuit in words) and `POST /circuits/preview`.
+  - Default model Claude Haiku 5.5 through OpenRouter (`LLM_MODEL_CIRCUIT`), a choice that can be
+    changed. Needs `ACCESSFLOW_OPENROUTER_API_KEY`; falls back to the Gemini default without it.
+  - `backend/llm.py` gains `structured_completion()` (pydantic-typed answers).
+  - Circuit research event types (`Create_Circuit`, `Circuit_*_Viewed`, `Circuit_Edited`, ...).
+  - Hourly allowances per person (`CIRCUIT_JOBS_PER_HOUR`, `DECK_*_PER_HOUR`) are counted from
+    recent rows in the jobs table, so they hold across Cloud Run instances. TeX previews run with a
+    minimal environment (no API keys); `TEX_ENV_PASSTHROUGH` adds names when a deployment needs them.
+- Lecture decks ([docs/lecture-decks.md](docs/lecture-decks.md)): a TA uploads a PDF or links
+  Google Slides, Drive or Dropbox, checks the circuits found on each slide, confirms each as its own
+  circuit STEM image, and shares the deck at `/d/<slug>`. Routes under `/lecture-decks`, kept apart
+  from the slide decks proposed in backend PR #5. PDFs render in a memory- and time-limited child
+  process; each box is read at most twice; confirming answers 409 listing anything missing.
+  Tables `lecture_decks`, `lecture_slides` and `lecture_diagrams`, **migration 0008 — run
+  `make migrate` before deploying**. New dependency: `pypdfium2`.
+- 404, 405 and 413 errors are answered as JSON like every other API error, instead of HTML pages.
 - Chart image upload: a picture of a chart becomes an editable data table, a suggested chart type
   and a Vega-Lite spec.
   - `POST /jobs/extract-chart` (signed in) and `POST /guest/extract-chart` (no account);
@@ -56,6 +80,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
   the app that called them directly must switch to the `/jobs/...` routes and send a Bearer token.
 
 ### Security
+- Deck links are fetched with every redirect checked (public addresses and standard ports only),
+  connecting to the address that was checked. Circuit images over 40 megapixels and PDFs over the
+  page, size, memory or time limits are refused.
 - Images sent to the AI model for chart extraction need the person's agreement for that upload; the
   server refuses without it, and guests (no account) can never reach the AI model.
 - Rate limits no longer trust a forged `X-Forwarded-For`. The address is now the one the platform appended
