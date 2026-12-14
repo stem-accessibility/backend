@@ -90,23 +90,19 @@ needs more, such as `HTTPS_PROXY`. A failed compile is logged on the server and 
 that the preview could not be compiled. With no engine, the LaTeX view shows the source only and
 says why. The preview is kept across saves while the netlist is unchanged.
 
-The Docker image ships without a TeX engine. To turn previews on for Cloud Run, add Tectonic to the
-Dockerfile and fill its package cache at build time so instances never download TeX packages:
+The Docker image installs Tectonic, so Cloud Run instances can render previews. The Dockerfile does three things:
 
-```dockerfile
-# Before `COPY . .`
-ARG TECTONIC_VERSION=0.17.0
-ENV TECTONIC_CACHE_DIR=/opt/tectonic-cache
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
-    && curl -fsSL "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-       | tar -xz -C /usr/local/bin \
-    && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+- Downloads one pinned release (`TECTONIC_VERSION`) and checks it against `TECTONIC_SHA256`; the build
+  stops if they differ. To upgrade, download the new release's `x86_64-unknown-linux-musl` tarball,
+  run `shasum -a 256` on it, and update both values.
+- Sets `TECTONIC_CACHE_DIR=/opt/tectonic-cache`.
+- After `COPY . .`, runs `python -m backend.circuits.render`, which compiles a sample with every kind
+  of part. That fills the package cache, so a running instance never downloads TeX packages, and it
+  fails the build if nothing can be rendered.
 
-# After `COPY . .`: compiles a sample with every kind of part; fails the build if it can't.
-RUN python -m backend.circuits.render
-```
-
-This snippet has not been built as part of this change; try it on a branch first.
+The image is larger and the build slower than before (Tectonic and its package cache). A laptop with no TeX
+still works: the page shows the CircuiTikZ source only. Check a deployment with `GET /circuits/options`:
+`render` is `true` when an engine is installed.
 
 ## Local development and tests
 

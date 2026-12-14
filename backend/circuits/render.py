@@ -1,7 +1,8 @@
 """Optional preview: compile the CircuiTikZ document when a TeX engine is installed.
 
-The Cloud Run image has no TeX, so there `render_document` answers `available: false` and the page
-hides the rendered view; the CircuiTikZ source is always produced. With a PDF-to-SVG converter the
+The Docker image installs Tectonic (see the Dockerfile). Where no engine is found, such as a laptop
+without TeX, `render_document` answers `available: false` and the page hides the rendered view; the
+CircuiTikZ source is always produced. With a PDF-to-SVG converter the
 preview is an SVG; otherwise it is the PDF plus a PNG picture of it drawn with pypdfium2.
 
 CIRCUITS_RENDER=off turns rendering off; TEX_ENGINE picks tectonic, pdflatex or lualatex (default:
