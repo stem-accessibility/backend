@@ -23,6 +23,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
   - Hourly allowances per person (`CIRCUIT_JOBS_PER_HOUR`, `DECK_*_PER_HOUR`) are counted from
     recent rows in the jobs table, so they hold across Cloud Run instances. TeX previews run with a
     minimal environment (no API keys); `TEX_ENV_PASSTHROUGH` adds names when a deployment needs them.
+  - The Docker image installs Tectonic (a pinned, checksum-verified release) and fills its package cache
+    at build time, so circuit previews render on Cloud Run. The build runs a sample compile and fails if
+    nothing renders. The image is larger and the build slower.
 - Lecture decks ([docs/lecture-decks.md](docs/lecture-decks.md)): a TA uploads a PDF or links
   Google Slides, Drive or Dropbox, checks the circuits found on each slide, confirms each as its own
   circuit STEM image, and shares the deck at `/d/<slug>`. Routes under `/lecture-decks`, kept apart
