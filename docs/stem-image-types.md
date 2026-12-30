@@ -19,4 +19,21 @@ The code is in `backend/figures/image_types.py` (the kinds) and `json_data_for_t
 in `backend/routes/api.py`. Guests can save only the ordinary kinds.
 
 The older `charts` table and `/charts` routes still exist and are unchanged; so do long descriptions.
-Moving them into STEM image rows, with their links kept working, is a separate step.
+
+## Copying the older charts and long descriptions
+
+`flask migrate-to-stem-images` (`backend/legacy_migration.py`) copies them into STEM image rows. Run
+`--dry-run` first: it prints how many it would copy, how many could not be read, how many links clash
+with an existing STEM image, and how many charts are public (those will appear in Browse).
+
+- A chart becomes a `chart` row, a long description a `described` row (`alt_text` is the short
+  description, `long_markdown` the long one). Titles, owners, dates and public links are kept, so
+  `/p/<slug>` works for every old link.
+- Sharing is never widened: a chart keeps its own flags; a long description is reachable by its link
+  and becomes link-shared, not listed.
+- A long description's picture is copied to its own `stem_images` row.
+- The old rows are not changed or removed. Safe to run again: each copy gets an id worked out from the
+  old row, so copied rows are skipped. A row edited after it was copied is not updated, so run it for
+  real when the pages stop writing to the old tables.
+- A link already used by another STEM image, or a chart that fails validation, is reported and not
+  copied. Settle those by hand and run it again.

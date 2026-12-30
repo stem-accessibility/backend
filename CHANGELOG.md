@@ -7,6 +7,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- `flask migrate-to-stem-images [--dry-run]`: copies the older charts and long descriptions into STEM image
+  rows (`chart` and `described`), keeping their public links, owners and dates and never widening sharing.
+  The old rows stay. Safe to run again. See `docs/stem-image-types.md`.
 - CI (GitHub Actions): the unit tests on Python 3.12 on every pull request and push to `main`, installed
   without the image pipeline's machine-learning packages.
 - `POST /jobs/classify-image`: says what kind of figure one picture is (circuit, flowchart, tree,
