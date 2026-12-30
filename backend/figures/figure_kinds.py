@@ -29,7 +29,7 @@ same way but needs no description (see `needs_description`).
 """
 from typing import Literal, get_args
 
-from backend.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE
+from backend.figures.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE
 
 FigureKind = Literal[
     "circuit", "flowchart", "tree", "bt", "ll", "chart", "table", "equation",
@@ -37,7 +37,7 @@ FigureKind = Literal[
 ]
 FIGURE_KINDS = get_args(FigureKind)
 
-# The flowchart_type a picture of this kind is saved under (backend.image_types has the shaped ones).
+# The flowchart_type a picture of this kind is saved under (backend.figures.image_types has the shaped ones).
 STORED_TYPE = {
     "circuit": CIRCUIT_TYPE,
     "flowchart": "flowchart",

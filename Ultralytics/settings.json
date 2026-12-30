@@ -1,0 +1,20 @@
+{
+  "settings_version": "0.0.6",
+  "datasets_dir": "/Users/jmankoff/Research/stem-accessibility/datasets",
+  "weights_dir": "/Users/jmankoff/Research/stem-accessibility/backend/weights",
+  "runs_dir": "/Users/jmankoff/Research/stem-accessibility/backend/runs",
+  "uuid": "5fb44c4d31d226cd422d693ac587fabcf16449954cad1a8278110f1cb54c2063",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "hub": true,
+  "mlflow": true,
+  "neptune": true,
+  "raytune": true,
+  "tensorboard": true,
+  "wandb": false,
+  "vscode_msg": true
+}

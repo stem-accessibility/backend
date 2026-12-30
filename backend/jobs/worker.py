@@ -162,7 +162,7 @@ def process_extract_chart_job(job: Job, payload: dict):
 def process_classify_image_job(job: Job, payload: dict):
     """Picture -> what kind of figure it is. Classifies only; the picture is emptied from the job
     afterwards (complete_job and fail_job do it, and this does it on any other way out)."""
-    from backend.pipeline.classify import ClassifyError, classify_image
+    from backend.figures.classify import ClassifyError, classify_image
 
     try:
         result = classify_image(base64.b64decode(payload["image_b64"]), payload.get("image_mime") or "image/png")

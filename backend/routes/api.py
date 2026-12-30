@@ -140,7 +140,7 @@ def get_owned_flowchart_or_404(flowchart_id: str) -> Flowchart:
 
 
 from backend.chart_validation import ChartValidationError, clean_chart_json
-from backend.image_types import (
+from backend.figures.image_types import (
     CHART_TYPE,
     CIRCUIT_TYPE,
     DESCRIBED_TYPE,

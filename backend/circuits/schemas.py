@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from backend.figure_kinds import FigureKind
+from backend.figures.figure_kinds import FigureKind
 
 GateType = Literal[
     "AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR", "BUF",
@@ -209,7 +209,7 @@ class ConvertResponse(BaseModel):
 # --- Slide decks: finding circuits on a slide ---------------------------------
 
 
-# The same kinds the single-image classifier uses (backend.figure_kinds).
+# The same kinds the single-image classifier uses (backend.figures.figure_kinds).
 DiagramType = FigureKind
 
 

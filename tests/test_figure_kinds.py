@@ -17,10 +17,10 @@ os.environ.pop("K_SERVICE", None)
 from backend.app_factory import create_app  # noqa: E402
 from backend.circuits.schemas import DetectedRegion, DiagramType  # noqa: E402
 from backend.db import db  # noqa: E402
-from backend.figure_kinds import FIGURE_KINDS, STORED_TYPE, stored_type  # noqa: E402
-from backend.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE  # noqa: E402
+from backend.figures.figure_kinds import FIGURE_KINDS, STORED_TYPE, stored_type  # noqa: E402
+from backend.figures.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE  # noqa: E402
 from backend.models import Job  # noqa: E402
-from backend.pipeline import classify  # noqa: E402
+from backend.figures import classify  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
@@ -41,7 +41,7 @@ class KindListTests(unittest.TestCase):
             self.assertEqual(stored_type(kind), DESCRIBED_TYPE)
 
     def test_only_a_decorative_picture_needs_no_description(self):
-        from backend.figure_kinds import needs_description
+        from backend.figures.figure_kinds import needs_description
 
         self.assertEqual([k for k in FIGURE_KINDS if not needs_description(k)], ["decorative"])
 
@@ -125,7 +125,7 @@ class RouteTests(unittest.TestCase):
 
     def test_without_agreement_nothing_is_sent_or_queued(self):
         before = self.count()
-        with mock.patch("backend.pipeline.classify.classify_image") as c:
+        with mock.patch("backend.figures.classify.classify_image") as c:
             r = self.post(data={})
             r2 = self.post(data={"allow_llm": "false"})
         self.assertEqual((r.status_code, r2.status_code), (400, 400))
@@ -145,7 +145,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(r.status_code, 503)
 
     def test_end_to_end_the_result_is_the_kind_and_the_picture_is_not_kept(self):
-        with mock.patch("backend.pipeline.classify.classify_image",
+        with mock.patch("backend.figures.classify.classify_image",
                         return_value={"kind": "chart", "stored_type": "chart", "what": "bar chart"}):
             r = self.post()
             self.assertEqual(r.status_code, 201)
@@ -157,7 +157,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(job.payload, "{}")
 
     def test_a_model_failure_fails_the_job_with_a_message_and_still_drops_the_picture(self):
-        with mock.patch("backend.pipeline.classify.classify_image",
+        with mock.patch("backend.figures.classify.classify_image",
                         side_effect=classify.ClassifyError("The AI model could not look at this picture: nope")):
             job_id = self.post().get_json()["job_id"]
         with self.app.app_context():
@@ -167,7 +167,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(job.payload, "{}")
 
     def test_looking_is_limited_per_person_per_hour(self):
-        with mock.patch("backend.pipeline.classify.classify_image",
+        with mock.patch("backend.figures.classify.classify_image",
                         return_value={"kind": "chart", "stored_type": "chart", "what": "x"}):
             before = self.count()
             self.assertEqual(self.post(CLASSIFY_PER_HOUR=str(before)).status_code, 429)
