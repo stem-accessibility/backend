@@ -7,6 +7,8 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- CI (GitHub Actions): the unit tests on Python 3.12 on every pull request and push to `main`, installed
+  without the image pipeline's machine-learning packages.
 - `POST /jobs/classify-image`: says what kind of figure one picture is (circuit, flowchart, tree,
   binary tree, linked list, chart, other diagram, or decorative picture, among others) so a page can offer the right way
   to read it. It needs `allow_llm=true` on every request (without it nothing is sent and the answer is
@@ -133,6 +135,12 @@ database change lists the migration to run **before** deploying (`make migrate`)
 - `Create_Chart` research event type (the frontend logs it when someone chooses Chart on /create; unknown
   event types are a 400).
 - `tests/test_charts.py`.
+
+### Changed
+- The worker loads the image pipeline (torch, YOLO, Google Vision) only when it runs a flowchart
+  upload. Chart, summary and test jobs, and the unit tests, no longer need those packages
+  installed. Before, every inline job imported them, so an install without them (a contributor
+  setup, the test suite) could not run chart jobs either.
 
 ### Removed
 - `POST /upload`, `POST /generate-summary` and `POST /generate-outline`. They ran the paid image pipeline
