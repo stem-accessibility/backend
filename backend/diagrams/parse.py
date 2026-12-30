@@ -1,6 +1,6 @@
 from scipy.spatial import distance
-from backend.pipeline.utils.geometry import expand_bbox, is_text_fully_inside_box
-from backend.pipeline.utils.general import clean_ocr_text
+from backend.diagrams.utils.geometry import expand_bbox, is_text_fully_inside_box
+from backend.diagrams.utils.general import clean_ocr_text
 
 # 🔹 Class labels
 CLASS_NAMES = {

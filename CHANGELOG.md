@@ -39,6 +39,16 @@ database change lists the migration to run **before** deploying (`make migrate`)
 - Guests cannot save charts or described images (they need an account, like circuits).
 
 ### Changed
+- Code layout only, no change in behaviour, URLs or the database: the backend package has one folder
+  per kind of image and one for slide decks. `figures/` (the kind list, image types, classify-image),
+  `circuits/` (circuit code and its routes), `charts/` (chart extraction, validation, routes),
+  `diagrams/` (flowchart, tree, binary tree, linked list and array pipeline, the YOLO model file and the
+  Mermaid parser) and `decks/` (slides, PDF rendering, deck jobs and routes, the detect prompt and the
+  `DetectedRegion` schema). Shared code stays at the top level. Anything that patches or imports
+  `backend.pipeline`, `backend.chart_validation`, `backend.figure_kinds`, `backend.image_types`,
+  `backend.mermaid_parser`, `backend.routes.charts`, `backend.routes.circuits`,
+  `backend.routes.lecture_decks`, `backend.jobs.lecture_decks`, `backend.circuits.slides` or
+  `backend.circuits.pdf_render` must use the new paths.
 - Reading a chart picture with the AI model now works like the circuit and deck reads. The model
   answers in a fixed shape (`ChartRead`) that is checked, so a malformed answer is refused instead of
   parsed by hand. The prompt moved to `pipeline/prompts/chart.md` and tells the model to treat text in

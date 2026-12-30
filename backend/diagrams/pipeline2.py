@@ -2,11 +2,11 @@ import json
 import os
 import psutil
 
-from backend.pipeline.ocr import google_ocr
-from backend.pipeline.parse import assign_text_to_objects
-from backend.pipeline.detect import run_detection
-from backend.pipeline.link_predictor import infer_edges_from_nodes_and_image
-from backend.pipeline.utils.general import create_structure
+from backend.diagrams.ocr import google_ocr
+from backend.diagrams.parse import assign_text_to_objects
+from backend.diagrams.detect import run_detection
+from backend.diagrams.link_predictor import infer_edges_from_nodes_and_image
+from backend.diagrams.utils.general import create_structure
 
 
 NODE_CLASSES = {

@@ -11,8 +11,8 @@ from backend.models import Job
 from backend.jobs.retention import empty_payload
 from backend.descriptions.summary_service import generate_summary_bundle
 import base64
-#from backend.pipeline.pipeline import process_image
-from backend.pipeline.pipeline2 import process_image
+#from backend.diagrams.pipeline import process_image
+from backend.diagrams.pipeline2 import process_image
 from backend.routes.api import json_to_mermaid
 
 POLL_SECONDS = int(os.getenv("WORKER_POLL_SECONDS", "2"))

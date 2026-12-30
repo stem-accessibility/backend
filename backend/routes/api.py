@@ -11,7 +11,7 @@ import base64
 import traceback
 from backend.db import db
 from dotenv import load_dotenv
-from backend.mermaid_parser import parse_mermaid_flowchart_td
+from backend.diagrams.mermaid_parser import parse_mermaid_flowchart_td
 from backend.auth import optional_user, require_auth
 from backend.guest import client_ip, is_guest_owner, limiter
 from flask import g

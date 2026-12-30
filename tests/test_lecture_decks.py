@@ -23,15 +23,15 @@ os.environ["CIRCUITS_RENDER"] = "off"
 
 # See tests/test_circuit_jobs.py: the job runner imports the flowchart image pipeline on load.
 try:
-    import backend.pipeline.pipeline2  # noqa: F401
+    import backend.diagrams.pipeline2  # noqa: F401
 except Exception:
-    _stub = types.ModuleType("backend.pipeline.pipeline2")
+    _stub = types.ModuleType("backend.diagrams.pipeline2")
 
     def _unavailable(*args, **kwargs):
         raise RuntimeError("The flowchart image pipeline is not available in these tests")
 
     _stub.process_image = _unavailable
-    sys.modules["backend.pipeline.pipeline2"] = _stub
+    sys.modules["backend.diagrams.pipeline2"] = _stub
 
 import httpx  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402

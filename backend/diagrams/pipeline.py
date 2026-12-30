@@ -1,13 +1,13 @@
 
 import json
 import os
-from backend.pipeline.ocr import google_ocr
-from backend.pipeline.parse import assign_text_to_objects
-from backend.pipeline.associate import associate_arrowheads, associate_edge_labels
-from backend.pipeline.utils.general import create_json_structure
-from backend.pipeline.detect import run_detection
-from backend.pipeline.utils.edges import consolidate_edges_debug
-from backend.pipeline.link_predictor import predict_links_from_llm,predict_links_from_llm_minimal2
+from backend.diagrams.ocr import google_ocr
+from backend.diagrams.parse import assign_text_to_objects
+from backend.diagrams.associate import associate_arrowheads, associate_edge_labels
+from backend.diagrams.utils.general import create_json_structure
+from backend.diagrams.detect import run_detection
+from backend.diagrams.utils.edges import consolidate_edges_debug
+from backend.diagrams.link_predictor import predict_links_from_llm,predict_links_from_llm_minimal2
 
 import psutil
 

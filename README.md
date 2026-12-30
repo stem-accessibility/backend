@@ -8,7 +8,7 @@ the circuits in a lecture's slides and share them with students
 ([docs/lecture-decks.md](docs/lecture-decks.md)).
 
 Pipeline for an upload: **Google Cloud Vision OCR** (node labels) → **YOLO**
-detection (`backend/pipeline/models/best.pt`, node shapes) → **vision LLM via
+detection (`backend/diagrams/models/best.pt`, node shapes) → **vision LLM via
 OpenRouter** (edges) → Mermaid JSON. Summaries and long descriptions are also
 generated through OpenRouter.
 
@@ -282,7 +282,7 @@ See [LICENSE](LICENSE). Copyright (c) 2025 University of Washington.
 Node-shape detection uses [Ultralytics YOLO](https://github.com/ultralytics/ultralytics)
 (`ultralytics` in `requirements.txt`), which is licensed under the
 **GNU Affero General Public License v3.0** (AGPL-3.0), and the bundled model
-weights (`backend/pipeline/models/best.pt`) were trained with it. The AGPL's
+weights (`backend/diagrams/models/best.pt`) were trained with it. The AGPL's
 terms, including its network-use provision (section 13), apply to that
 component and to what you build and deploy with it. If you run a modified
 version as a network service, read the [Ultralytics license](https://github.com/ultralytics/ultralytics/blob/main/LICENSE)
