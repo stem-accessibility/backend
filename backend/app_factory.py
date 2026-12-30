@@ -139,6 +139,18 @@ def create_app():
         verb = "would move" if dry_run else "moved"
         click.echo(f"{verb} {counts['moved']} images; {counts['skipped_unreadable']} could not be read and were left in place")
 
+    @app.cli.command("migrate-to-stem-images")
+    @click.option("--dry-run", is_flag=True, help="Report what would be copied without changing anything.")
+    def migrate_to_stem_images_cmd(dry_run):
+        """Copy the older charts and long descriptions into STEM image rows, keeping their links.
+
+        Safe to run again; the old rows are left as they are. Run --dry-run first.
+        """
+        from backend.legacy_migration import migrate_legacy, report_lines
+
+        for line in report_lines(migrate_legacy(dry_run=dry_run), dry_run):
+            click.echo(line)
+
     @app.cli.command("purge-job-images")
     @click.option("--older-than-hours", type=float, default=None,
                   help="Age after which stored images are removed (default JOB_IMAGE_TTL_HOURS, 1).")
