@@ -17,11 +17,11 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
 from backend.app_factory import create_app  # noqa: E402
-from backend.chart_validation import clean_spec  # noqa: E402
+from backend.charts.chart_validation import clean_spec  # noqa: E402
 from backend.db import db  # noqa: E402
 from backend.models import Job  # noqa: E402
-from backend.pipeline import chart_extract as ce  # noqa: E402
-from backend.pipeline.chart_spec import build_config, build_spec  # noqa: E402
+from backend.charts import chart_extract as ce  # noqa: E402
+from backend.charts.chart_spec import build_config, build_spec  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 

@@ -159,7 +159,7 @@ def _chart_extractor_uses_llm():
 def chart_extraction_options():
     """What reading a chart image can do on this deployment (public; reveals no configuration
     values). The page uses it to show only the choices that exist."""
-    from backend.pipeline.chart_extract import extraction_options
+    from backend.charts.chart_extract import extraction_options
 
     o = extraction_options()
     return jsonify({

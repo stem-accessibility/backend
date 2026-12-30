@@ -5,7 +5,7 @@ data is inline (chart_validation.clean_spec rejects `url`), and every spec passe
 Only the presets with a template here get a spec; for the others the caller keeps the table and
 the settings and leaves the spec empty.
 """
-from backend.chart_validation import PRESETS
+from backend.charts.chart_validation import PRESETS
 
 SCHEMA = "https://vega.github.io/schema/vega-lite/v5.json"
 TEMPLATED = {"bar", "line", "pie"}

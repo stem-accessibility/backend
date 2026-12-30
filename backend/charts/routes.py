@@ -20,7 +20,7 @@ from datetime import datetime
 from flask import Blueprint, g, jsonify, request
 
 from backend.auth import require_auth
-from backend.chart_validation import (
+from backend.charts.chart_validation import (
     MAX_TITLE,
     ChartValidationError,
     clean_config,

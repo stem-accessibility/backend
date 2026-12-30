@@ -133,9 +133,9 @@ def process_extract_chart_job(job: Job, payload: dict):
     The image is never returned and the job's payload (which holds it) is emptied afterwards, so a
     chart image is not kept in the jobs table once it has been read.
     """
-    from backend.chart_validation import ChartValidationError
-    from backend.pipeline.chart_extract import ConsentRequired, ExtractionError, extract_chart
-    from backend.pipeline.chart_result import build_chart_result
+    from backend.charts.chart_validation import ChartValidationError
+    from backend.charts.chart_extract import ConsentRequired, ExtractionError, extract_chart
+    from backend.charts.chart_result import build_chart_result
 
     try:
         try:
