@@ -5,7 +5,7 @@ nodes and edges the editors write. These three are checked on save by their own 
 can't be changed between them or into an ordinary type, because the stored JSON would no longer match.
 
   circuit    a netlist, checked and rebuilt by backend.circuits.storage
-  chart      {"dataset", "config", "spec"?}, checked by backend.chart_validation
+  chart      {"dataset", "config", "spec"?}, checked by backend.charts.chart_validation
   described  no structure at all: only the title, short alt text and long description
 """
 CIRCUIT_TYPE = "circuit"

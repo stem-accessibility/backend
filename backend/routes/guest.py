@@ -146,9 +146,9 @@ def guest_extract_chart():
     """
     import os
 
-    from backend.chart_validation import ChartValidationError
-    from backend.pipeline.chart_extract import ExtractionError, extract_chart, extraction_options
-    from backend.pipeline.chart_result import build_chart_result
+    from backend.charts.chart_validation import ChartValidationError
+    from backend.charts.chart_extract import ExtractionError, extract_chart, extraction_options
+    from backend.charts.chart_result import build_chart_result
 
     if not extraction_options()["local"]:
         return _error(503, "Reading chart images is not available right now. Upload a CSV instead.")

@@ -8,7 +8,7 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
 2. **Find the circuits.** One job per slide asks the model where the diagrams are and adds a draft
    box around each logic circuit (`POST /lecture-decks/<id>/slides/<n>/detect`). The frontend starts
    a few at a time. Every figure the model sees is kept in the slide's
-   `regions` with a `diagram_type` (the list in `backend/figure_kinds.py`: circuit, flowchart, tree, bt, ll,
+   `regions` with a `diagram_type` (the list in `backend/figures/figure_kinds.py`: circuit, flowchart, tree, bt, ll,
    chart, table, equation, other_diagram, illustration, photograph, decorative) and a `context` (the slide's own title,
    caption or nearby text that explains the figure, kept to describe it later);
    only circuits get a box so far. Finding again replaces only untouched found boxes: boxes the TA drew
@@ -40,7 +40,7 @@ reads them.
 
 ## Limits and safety
 
-- **PDFs render in a child process** (`circuits/pdf_render.py`) that sets its own address-space,
+- **PDFs render in a child process** (`decks/pdf_render.py`) that sets its own address-space,
   CPU and file-size limits before it loads the PDF library, and is killed after a timeout. Pages
   are rendered at `DECK_SLIDE_WIDTH` (1600 px) wide and at most `DECK_SLIDE_MAX_HEIGHT` (2400 px)
   tall. A PDF that hits a limit gets a readable 400. The PDF itself is never stored.

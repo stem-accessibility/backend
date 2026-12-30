@@ -11,7 +11,7 @@ import base64
 import traceback
 from backend.db import db
 from dotenv import load_dotenv
-from backend.mermaid_parser import parse_mermaid_flowchart_td
+from backend.diagrams.mermaid_parser import parse_mermaid_flowchart_td
 from backend.auth import optional_user, require_auth
 from backend.guest import client_ip, is_guest_owner, limiter
 from flask import g
@@ -139,8 +139,8 @@ def get_owned_flowchart_or_404(flowchart_id: str) -> Flowchart:
     return r
 
 
-from backend.chart_validation import ChartValidationError, clean_chart_json
-from backend.image_types import (
+from backend.charts.chart_validation import ChartValidationError, clean_chart_json
+from backend.figures.image_types import (
     CHART_TYPE,
     CIRCUIT_TYPE,
     DESCRIBED_TYPE,

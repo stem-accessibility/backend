@@ -10,7 +10,8 @@ import os
 from abc import ABC, abstractmethod
 
 from backend import llm
-from backend.circuits.schemas import Description, DetectedRegion, Gate, Netlist, Output, SlideDetection
+from backend.circuits.schemas import Description, Gate, Netlist, Output
+from backend.decks.schemas import DetectedRegion, SlideDetection
 
 log = logging.getLogger(__name__)
 

@@ -14,7 +14,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
 from backend.app_factory import create_app  # noqa: E402
-from backend.chart_validation import (  # noqa: E402
+from backend.charts.chart_validation import (  # noqa: E402
     MAX_ROWS,
     ChartValidationError,
     clean_config,

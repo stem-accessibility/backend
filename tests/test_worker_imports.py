@@ -28,7 +28,7 @@ class WorkerImportTests(unittest.TestCase):
             """
             import sys
             import backend.jobs.worker
-            loaded = [m for m in ("backend.pipeline.pipeline2", "torch", "ultralytics", "google.cloud.vision")
+            loaded = [m for m in ("backend.diagrams.pipeline2", "torch", "ultralytics", "google.cloud.vision")
                       if m in sys.modules]
             print(",".join(loaded))
             """
@@ -48,9 +48,9 @@ class WorkerImportTests(unittest.TestCase):
         import backend.jobs.worker as worker
 
         calls = []
-        fake = types.ModuleType("backend.pipeline.pipeline2")
+        fake = types.ModuleType("backend.diagrams.pipeline2")
         fake.process_image = lambda path, base_name=None: calls.append((path, base_name)) or {"nodes": [], "edges": []}
-        with mock.patch.dict(sys.modules, {"backend.pipeline.pipeline2": fake}):
+        with mock.patch.dict(sys.modules, {"backend.diagrams.pipeline2": fake}):
             self.assertEqual(worker.process_image("/tmp/x.png", base_name="uploaded"), {"nodes": [], "edges": []})
         self.assertEqual(calls, [("/tmp/x.png", "uploaded")])
 

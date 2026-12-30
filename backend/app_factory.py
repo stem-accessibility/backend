@@ -5,11 +5,11 @@ import os
 import re
 import click
 from backend.routes.api import api_bp
-from backend.routes.charts import charts_bp
+from backend.charts.routes import charts_bp
 from backend.routes.jobs import jobs_bp
 from backend.routes.guest import guest_bp
-from backend.routes.circuits import circuits_bp
-from backend.routes.lecture_decks import lecture_decks_bp
+from backend.circuits.routes import circuits_bp
+from backend.decks.routes import lecture_decks_bp
 from backend.db import db, migrate
 from backend.models import (
     Flowchart,

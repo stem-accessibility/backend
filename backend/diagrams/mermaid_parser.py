@@ -1,4 +1,4 @@
-# backend/mermaid_parser.py
+# backend/diagrams/mermaid_parser.py
 import re
 from typing import Dict, List, Optional, Tuple
 

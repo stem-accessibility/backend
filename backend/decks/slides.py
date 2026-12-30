@@ -1,7 +1,7 @@
 """Lecture slides: fetching a deck from a link, slide hashes, boxes, and matching slides after an edit.
 
-Nothing here touches the database or Flask; `backend/jobs/lecture_decks.py` and
-`backend/routes/lecture_decks.py` use these helpers.
+Nothing here touches the database or Flask; `backend/decks/jobs.py` and
+`backend/decks/routes.py` use these helpers.
 
 Links are fetched with every hop checked: only http(s) on the default ports, only hosts whose
 addresses are all public, and the connection goes to the address that was checked (the host name

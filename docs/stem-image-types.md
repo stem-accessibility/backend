@@ -15,7 +15,7 @@ They all use the same fields as any STEM image: `title`, `short_alt`, `summary` 
 description), the original picture and `image_public`, and `sharing` (`public`, `link`, `private`).
 So the same `/p/<slug>` page, sharing rules and Browse listing apply.
 
-The code is in `backend/image_types.py` (the kinds) and `json_data_for_type` and `type_change_error`
+The code is in `backend/figures/image_types.py` (the kinds) and `json_data_for_type` and `type_change_error`
 in `backend/routes/api.py`. Guests can save only the ordinary kinds.
 
 The older `charts` table and `/charts` routes still exist and are unchanged; so do long descriptions.

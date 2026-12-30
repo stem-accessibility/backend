@@ -1,9 +1,9 @@
 """Turn a ChartExtraction into what the Charts page loads: a validated table, settings and, for
 bar, line and pie, a Vega-Lite spec. Shared by the job worker (signed-in users) and the guest
 route, so both go through the same validators."""
-from backend.chart_validation import ChartValidationError, clean_config, clean_dataset, clean_spec
-from backend.pipeline.chart_extract import ChartExtraction
-from backend.pipeline.chart_spec import build_config, build_spec
+from backend.charts.chart_validation import ChartValidationError, clean_config, clean_dataset, clean_spec
+from backend.charts.chart_extract import ChartExtraction
+from backend.charts.chart_spec import build_config, build_spec
 
 
 def build_chart_result(x: ChartExtraction):

@@ -1,4 +1,4 @@
-"""One picture -> what kind of figure it is (backend.figure_kinds).
+"""One picture -> what kind of figure it is (backend.figures.figure_kinds).
 
 This only classifies. It reads nothing into structure and saves nothing, so a wrong guess costs one
 cheap model call and the person can correct it before anything else is sent anywhere. The image goes
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from backend.figure_kinds import FigureKind, stored_type
+from backend.figures.figure_kinds import FigureKind, stored_type
 
 LLM_ASK = "What kind of figure is this picture?"
 LLM_MAX_TOKENS = 300

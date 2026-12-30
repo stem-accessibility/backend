@@ -21,7 +21,7 @@ def process_image(image_path, base_name=None):
     need, so importing this module must not import it. Code that refers to `process_image` by
     name, such as another job type passing it along, keeps working.
     """
-    from backend.pipeline.pipeline2 import process_image as run
+    from backend.diagrams.pipeline2 import process_image as run
 
     return run(image_path, base_name=base_name)
 
@@ -143,9 +143,9 @@ def process_extract_chart_job(job: Job, payload: dict):
     The image is never returned and the job's payload (which holds it) is emptied afterwards, so a
     chart image is not kept in the jobs table once it has been read.
     """
-    from backend.chart_validation import ChartValidationError
-    from backend.pipeline.chart_extract import ConsentRequired, ExtractionError, extract_chart
-    from backend.pipeline.chart_result import build_chart_result
+    from backend.charts.chart_validation import ChartValidationError
+    from backend.charts.chart_extract import ConsentRequired, ExtractionError, extract_chart
+    from backend.charts.chart_result import build_chart_result
 
     try:
         try:
@@ -172,7 +172,7 @@ def process_extract_chart_job(job: Job, payload: dict):
 def process_classify_image_job(job: Job, payload: dict):
     """Picture -> what kind of figure it is. Classifies only; the picture is emptied from the job
     afterwards (complete_job and fail_job do it, and this does it on any other way out)."""
-    from backend.pipeline.classify import ClassifyError, classify_image
+    from backend.figures.classify import ClassifyError, classify_image
 
     try:
         result = classify_image(base64.b64decode(payload["image_b64"]), payload.get("image_mime") or "image/png")
@@ -239,7 +239,7 @@ def _lecture_deck(payload):
 
 def process_detect_lecture_slide_job(job: Job, payload: dict):
     """Find the circuits on one lecture slide; draft boxes are added to the slide."""
-    from backend.jobs.lecture_decks import DeckJobError, detect_slide, mark_slide_failed
+    from backend.decks.jobs import DeckJobError, detect_slide, mark_slide_failed
     from backend.models import LectureSlide
 
     deck = _lecture_deck(payload)
@@ -262,7 +262,7 @@ def process_detect_lecture_slide_job(job: Job, payload: dict):
 
 def process_lecture_diagram_job(job: Job, payload: dict):
     """Read the circuit in one box on a lecture slide; the result waits for the TA's review."""
-    from backend.jobs.lecture_decks import DeckJobError, mark_failed, process_diagram
+    from backend.decks.jobs import DeckJobError, mark_failed, process_diagram
     from backend.models import LectureDiagram
 
     deck = _lecture_deck(payload)
