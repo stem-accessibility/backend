@@ -40,7 +40,7 @@ reads them.
 
 ## Limits and safety
 
-- **PDFs render in a child process** (`circuits/pdf_render.py`) that sets its own address-space,
+- **PDFs render in a child process** (`decks/pdf_render.py`) that sets its own address-space,
   CPU and file-size limits before it loads the PDF library, and is killed after a timeout. Pages
   are rendered at `DECK_SLIDE_WIDTH` (1600 px) wide and at most `DECK_SLIDE_MAX_HEIGHT` (2400 px)
   tall. A PDF that hits a limit gets a readable 400. The PDF itself is never stored.

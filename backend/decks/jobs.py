@@ -1,7 +1,7 @@
 """The work behind lecture decks: rendering slides, finding circuits on a slide, reading one box.
 
 Rendering runs inside the request that uploads or re-pulls the slides (one sandboxed subprocess,
-see backend/circuits/pdf_render.py). Finding and reading call the AI model, so each runs as its own
+see backend/decks/pdf_render.py). Finding and reading call the AI model, so each runs as its own
 small job (one slide or one box): on Cloud Run's inline mode every job fits in one request, and an
 always-on worker just picks them up. Nothing here commits half-done work: a failure leaves the
 slide or diagram marked "error" with a message, never stuck in "finding" or "processing".
@@ -12,7 +12,7 @@ import os
 
 from PIL import Image
 
-from backend.circuits.slides import DeckError, clean_box, crop_box, deck_hash, iou
+from backend.decks.slides import DeckError, clean_box, crop_box, deck_hash, iou
 from backend.db import db
 from backend.image_store import get_store
 from backend.models import LectureDeck, LectureDiagram, LectureSlide
@@ -79,7 +79,7 @@ def detect_slide(deck: LectureDeck, slide: LectureSlide) -> dict:
     """
     from backend.circuits.model import ProviderError, get_provider
     from backend.circuits.pipeline import MAX_IMAGE_SIDE
-    from backend.circuits.prompts import load_prompt
+    from backend.decks.prompts import load_prompt
 
     try:
         img = slide_image(slide)

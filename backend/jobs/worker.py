@@ -229,7 +229,7 @@ def _lecture_deck(payload):
 
 def process_detect_lecture_slide_job(job: Job, payload: dict):
     """Find the circuits on one lecture slide; draft boxes are added to the slide."""
-    from backend.jobs.lecture_decks import DeckJobError, detect_slide, mark_slide_failed
+    from backend.decks.jobs import DeckJobError, detect_slide, mark_slide_failed
     from backend.models import LectureSlide
 
     deck = _lecture_deck(payload)
@@ -252,7 +252,7 @@ def process_detect_lecture_slide_job(job: Job, payload: dict):
 
 def process_lecture_diagram_job(job: Job, payload: dict):
     """Read the circuit in one box on a lecture slide; the result waits for the TA's review."""
-    from backend.jobs.lecture_decks import DeckJobError, mark_failed, process_diagram
+    from backend.decks.jobs import DeckJobError, mark_failed, process_diagram
     from backend.models import LectureDiagram
 
     deck = _lecture_deck(payload)

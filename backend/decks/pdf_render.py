@@ -6,7 +6,7 @@ library, the parent kills it after a timeout, and both sides enforce the page an
 The PDF itself is never stored: it lives in a temporary directory for the length of the render.
 
     render_pdf(data) -> [RenderedSlide]           (parent side)
-    python -m backend.circuits.pdf_render ...     (child side; see _child)
+    python -m backend.decks.pdf_render ...     (child side; see _child)
 """
 
 import io
@@ -18,7 +18,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from backend.circuits.slides import DeckError
+from backend.decks.slides import DeckError
 
 
 def _int_env(name: str, default: int) -> int:
@@ -66,7 +66,7 @@ def render_pdf(data: bytes) -> list[RenderedSlide]:
         src = Path(tmp) / "deck.pdf"
         src.write_bytes(data)
         args = [
-            sys.executable, "-m", "backend.circuits.pdf_render", tmp,
+            sys.executable, "-m", "backend.decks.pdf_render", tmp,
             str(lim["width"]), str(lim["max_height"]), str(lim["max_pages"]), str(lim["memory_mb"]),
             str(lim["timeout_s"]),
         ]
@@ -136,7 +136,7 @@ def _child(argv: list[str]) -> None:
     import pypdfium2 as pdfium
     from PIL import Image
 
-    from backend.circuits.slides import content_hash, difference_hash
+    from backend.decks.slides import content_hash, difference_hash
 
     Image.MAX_IMAGE_PIXELS = width * max_height + 1
 

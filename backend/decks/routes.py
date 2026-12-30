@@ -17,10 +17,10 @@ from datetime import datetime, timedelta
 from flask import Blueprint, g, jsonify, request
 
 from backend.auth import require_auth
-from backend.circuits.slides import DeckError, clean_box, suggest_mapping
+from backend.decks.slides import DeckError, clean_box, suggest_mapping
 from backend.db import db
 from backend.image_store import get_store, to_data_url
-from backend.jobs import lecture_decks as work
+from backend.decks import jobs as work
 from backend.jobs import quota
 from backend.models import Flowchart, LectureDeck, LectureDiagram, LectureSlide
 from backend.routes.api import (
@@ -185,8 +185,8 @@ def serialize_deck(deck, detail=False):
 
 def _render_upload_or_link(data_bytes=None, url=None):
     """Rendered slides from PDF bytes or a link. Returns (slides, source_name). Raises DeckError."""
-    from backend.circuits.pdf_render import limits, render_pdf
-    from backend.circuits.slides import fetch_link
+    from backend.decks.pdf_render import limits, render_pdf
+    from backend.decks.slides import fetch_link
 
     if data_bytes is None:
         fetched = fetch_link(url, limits()["max_bytes"], float(_int_env("DECK_LINK_TIMEOUT_S", 20)))
@@ -196,7 +196,7 @@ def _render_upload_or_link(data_bytes=None, url=None):
 
 def _read_pdf_upload():
     """(bytes, filename) from the multipart field `file`, or (None, None). Raises DeckError."""
-    from backend.circuits.pdf_render import limits
+    from backend.decks.pdf_render import limits
 
     file = request.files.get("file")
     if not file or not file.filename:

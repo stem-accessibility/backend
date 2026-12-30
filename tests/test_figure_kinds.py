@@ -15,7 +15,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
 from backend.app_factory import create_app  # noqa: E402
-from backend.circuits.schemas import DetectedRegion, DiagramType  # noqa: E402
+from backend.decks.schemas import DetectedRegion, DiagramType  # noqa: E402
 from backend.db import db  # noqa: E402
 from backend.figures.figure_kinds import FIGURE_KINDS, STORED_TYPE, stored_type  # noqa: E402
 from backend.figures.image_types import CHART_TYPE, CIRCUIT_TYPE, DESCRIBED_TYPE  # noqa: E402
@@ -65,7 +65,7 @@ class KindListTests(unittest.TestCase):
                 self.assertEqual(r.in_scope, kind == "circuit")
 
     def test_the_prompts_name_every_kind(self):
-        from backend.circuits.prompts import load_prompt
+        from backend.decks.prompts import load_prompt
 
         for kind in FIGURE_KINDS:
             with self.subTest(kind):
