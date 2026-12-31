@@ -238,6 +238,59 @@ class CloneAndNotesTests(unittest.TestCase):
                 self.assertIn("copies", r3.get_json()["error"].lower())
         limiter.reset()
 
+    # ---------- Hybrid Q&A ----------
+
+    def test_qa_answers_chart_and_circuit_questions_deterministically(self):
+        chart = self.publish_image(
+            owner="instructor",
+            flowchart_type="chart",
+            title="Quiz Scores",
+            json_data=CHART_JSON,
+        )
+        with self.as_user("student-a"):
+            r = self.c.post(f"/p/{chart['public_slug']}/ask", json={"question": "What is the maximum and average score?"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        ans = r.get_json()
+        self.assertEqual(ans["source"], "local")
+        self.assertIn("98", ans["answer"])
+        self.assertIn("Grace", ans["answer"])
+        self.assertIn("96.5", ans["answer"])
+
+        circuit = self.publish_image(
+            owner="instructor",
+            flowchart_type="circuit",
+            title="Half Adder",
+            json_data={"circuit": {"netlist": half_adder().model_dump()}},
+        )
+        with self.as_user("student-a"):
+            r2 = self.c.post(f"/p/{circuit['public_slug']}/ask", json={"question": "What are the outputs when A=1, B=1?"})
+        self.assertEqual(r2.status_code, 200, r2.get_data(as_text=True))
+        ans2 = r2.get_json()
+        self.assertEqual(ans2["source"], "local")
+        self.assertIn("S=0", ans2["answer"])
+        self.assertIn("C=1", ans2["answer"])
+
+    def test_qa_falls_back_to_llm_and_enforces_quota(self):
+        orig = self.publish_image(owner="instructor")
+        slug = orig["public_slug"]
+        with patch("src.llm.is_configured", return_value=True), \
+             patch("src.llm.complete", return_value="This diagram represents a simple loop.") as mock_complete, \
+             patch.dict(os.environ, {"QA_AI_CALLS_PER_HOUR": "1"}):
+            with self.as_user("qa-quota-student"):
+                r1 = self.c.post(f"/p/{slug}/ask", json={"question": "Why is this algorithm useful?"})
+                self.assertEqual(r1.status_code, 200, r1.get_data(as_text=True))
+                self.assertEqual(r1.get_json()["source"], "ai")
+                self.assertEqual(mock_complete.call_count, 1)
+
+                r2 = self.c.post(f"/p/{slug}/ask", json={"question": "Explain it another way."})
+                self.assertEqual(r2.status_code, 429)
+
+    def test_qa_rejects_empty_question(self):
+        orig = self.publish_image(owner="instructor")
+        with self.as_user("student-a"):
+            r = self.c.post(f"/p/{orig['public_slug']}/ask", json={"question": "   "})
+        self.assertEqual(r.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

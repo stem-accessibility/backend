@@ -825,6 +825,87 @@ def delete_student_note(public_slug, note_id):
     db.session.commit()
     return jsonify({"deleted": True}), 200
 
+
+MAX_QA_QUESTION_LENGTH = 500
+
+
+@api_bp.route("/p/<public_slug>/ask", methods=["POST"])
+@require_auth
+def ask_about_published_flowchart(public_slug):
+    """Answer a signed-in student's question about a published STEM image.
+
+    Uses deterministic structural lookup first (zero latency, zero hallucination), and falls back
+    to the configured OpenRouter model with a per-user hourly quota for open-ended questions.
+    """
+    from src import llm
+    from src.figures.qa import answer_locally, build_qa_context, build_qa_prompt
+    from src.jobs import quota
+
+    if not limiter.allow(f"qa_req:{g.user_id}", 120, 3600):
+        return error(429, "You have asked a lot of questions recently. Please wait a while and try again.")
+
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+
+    data = request.get_json(silent=True) or {}
+    question = data.get("question")
+    if not isinstance(question, str) or not question.strip():
+        return error(400, "Write a question before asking.")
+    question = question.strip()
+    if len(question) > MAX_QA_QUESTION_LENGTH:
+        return error(400, f"Questions can be at most {MAX_QA_QUESTION_LENGTH} characters.")
+
+    try:
+        json_data = json.loads(r.json_data) if r.json_data else {}
+    except Exception:
+        json_data = {}
+
+    local_answer = answer_locally(r.flowchart_type, question, json_data)
+    if local_answer:
+        return jsonify({"answer": local_answer, "source": "local"}), 200
+
+    if not llm.is_configured():
+        return jsonify({
+            "answer": (
+                "AI question answering is not enabled on this server, so only direct structural questions "
+                "(such as counts, chart min/max/average, circuit inputs/outputs/expressions/truth-table lookups, "
+                "or node connections) can be answered automatically."
+            ),
+            "source": "local",
+        }), 200
+
+    qa_limit = int(os.environ.get("QA_AI_CALLS_PER_HOUR", "40"))
+    if not quota.within(g.user_id, ("diagram_qa",), qa_limit):
+        return error(429, "You have reached your hourly limit for AI questions. Please try again later.")
+
+    quota.record(g.user_id, "diagram_qa", {"slug": public_slug})
+
+    context = build_qa_context(
+        title=r.title,
+        flowchart_type=r.flowchart_type,
+        short_alt=r.short_alt,
+        summary=r.summary,
+        json_data=json_data,
+    )
+    prompt = build_qa_prompt(context, question)
+    try:
+        answer = llm.complete(
+            prompt,
+            model=llm.MODEL_SUMMARY,
+            temperature=0.2,
+            max_tokens=500,
+            retries=1,
+        )
+    except Exception:
+        print("Error in POST /p/<slug>/ask:", traceback.format_exc())
+        return error(502, "Could not get an answer from the AI model right now. Please try again.")
+
+    if not answer:
+        return error(502, "The AI model returned an empty answer. Please try again.")
+
+    return jsonify({"answer": answer, "source": "ai", "model": llm.MODEL_SUMMARY}), 200
+
 # -------- Repo visibility (discoverability) --------
 @api_bp.route("/research/<flowchart_id>", methods=["POST"])
 @require_auth
