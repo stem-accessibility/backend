@@ -25,6 +25,11 @@ MAX_ATTEMPTS = 2  # model reads per box; moving the box starts again
 MAX_SLIDE_TEXT_FOR_MODEL = 2000
 # Kinds read into nodes and links by the same pipeline as the Upload page.
 STRUCTURE_KINDS = ("flowchart", "tree", "bt", "ll")
+# Every kind that is read by a model into structured data (and also has words of its own): the shapes and
+# links of a flowchart, the table of a chart. Their data is corrected in the editor after confirming.
+READ_KINDS = STRUCTURE_KINDS + ("chart",)
+NO_CHART_DATA = ("No data could be read from this chart. Check that the box covers the whole chart, or change "
+                 "its kind in step 2.")
 SAME_BOX_IOU = 0.5
 
 
@@ -190,6 +195,8 @@ def process_diagram(deck: LectureDeck, diagram: LectureDiagram) -> dict:
         db.session.commit()
         if diagram.kind in STRUCTURE_KINDS:
             result = read_structure(crop, diagram)
+        elif diagram.kind == "chart":
+            result = read_chart(crop, diagram)
         else:
             result = read_circuit_image(crop)
     except (CircuitJobError, DeckJobError) as e:
@@ -204,7 +211,7 @@ def process_diagram(deck: LectureDeck, diagram: LectureDiagram) -> dict:
     latest = db.session.get(LectureDiagram, diagram.id)
     if latest is None or latest.status != "processing" or latest.box_json != box_then:
         return {"diagram_id": diagram.diagram_id, "dropped": True}
-    if diagram.kind in STRUCTURE_KINDS and latest.result_json:
+    if diagram.kind in READ_KINDS and latest.result_json:
         # Words the TA already wrote or kept are theirs: a (re)read only brings in the shapes and links.
         try:
             before = json.loads(latest.result_json) or {}
@@ -285,6 +292,31 @@ def read_structure(crop: bytes, diagram: LectureDiagram) -> dict:
     return {"json_data": data, "title": (diagram.what or "").strip(),
             "short_alt": diagram.draft_alt or "", "summary": diagram.draft_summary or "",
             "warnings": []}
+
+
+def read_chart(crop: bytes, diagram: LectureDiagram) -> dict:
+    """Read the table behind a chart with the AI model (the deck already tells the TA that boxes go to it).
+    The words start from the model's draft made while it looked at the whole slide. Raises DeckJobError."""
+    from src.charts.chart_extract import ExtractionError, extract_chart
+    from src.charts.chart_result import build_chart_result
+    from src.charts.chart_validation import ChartValidationError
+
+    try:
+        read = extract_chart(crop, "image/png", allow_llm=True, mode="llm")
+        built = build_chart_result(read)
+    except ChartValidationError as e:
+        raise DeckJobError(NO_CHART_DATA) from e
+    except ExtractionError as e:
+        raise DeckJobError(str(e)) from e
+    except Exception as e:  # the model client's own errors
+        raise DeckJobError("The chart could not be read just now. Please try again, or enter its data in "
+                           "Visualizations.") from e
+    if not built["dataset"]["rows"]:
+        raise DeckJobError(NO_CHART_DATA)
+    return {"json_data": {"dataset": built["dataset"], "config": built["config"]},
+            "title": (read.title or diagram.what or "").strip(),
+            "short_alt": diagram.draft_alt or "", "summary": diagram.draft_summary or "",
+            "warnings": built["warnings"], "values_are_estimated": built["values_are_estimated"]}
 
 
 def crop_bytes(deck: LectureDeck, diagram: LectureDiagram) -> bytes:

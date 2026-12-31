@@ -13,6 +13,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
   Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
 
 ### Added
+- Lecture decks: chart boxes are read into a table and settings with the AI model, and confirmed as `chart`
+  STEM images (alt text required, long description optional). `values_are_estimated` and `warnings` are kept with
+  the read. No migration. Every kind of figure on a slide can now be read or described.
 - **Migration 0010: run `make migrate` on every database BEFORE deploying this.** The code reads the new
   columns on every deck list, so deploying first makes the whole "Your lecture decks" page answer 500 (as
   happened with 0009). Adds `lecture_slides.text` and `image_boxes_json`, `lecture_diagrams.draft_alt` and

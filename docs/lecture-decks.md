@@ -17,8 +17,7 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    per box, so the TA can change a box's kind and set boxes aside. Finding again replaces only untouched
    found boxes: boxes the TA drew, moved, retyped or skipped, and boxes already read or reviewed, stay.
    Circuits are read (step 4); pictures, tables, equations and other diagrams are described (below); flowcharts,
-   trees, binary trees and linked lists are read into shapes and links (below); charts answer 400 until they are
-   built.
+   trees, binary trees and linked lists are read into shapes and links, and charts into a table (below).
 3. **Fix the boxes.** The TA moves, adds and removes boxes and marks each slide checked
    (`PUT .../slides/<n>/boxes`).
 4. **Read each box.** One job per box crops it and reads the circuit
@@ -76,6 +75,19 @@ them together). The drafts are saved in `lecture_diagrams.draft_alt` / `draft_su
 picture's edges, never shrunk and never merged across several pictures (`snap_to_images`). Rotated or cropped
 pages, tiny pictures and full-slide backgrounds are ignored when the edges are recorded. Decks made before
 migration 0010 have no text or edges and behave as before. Idea from PR #5 (Xunmei-liu).
+
+## Charts
+
+A box of kind `chart` is read into a table and settings (`json_data {dataset, config}`) by the AI model through
+OpenRouter (`extract_chart(..., mode="llm")`). The deck already tells the TA that boxes go to the AI model, so
+no per-box agreement is asked for, and the built-in reader (UniChart) used on the Visualizations page is not
+used here. Two reads per box and the deck's hourly allowance, as for the others. The result also carries the
+reader's `warnings` and `values_are_estimated` (true unless the chart printed its values), which the card shows
+beside the table. A box where no table is found fails with "No data could be read from this chart…" and saves
+nothing. Words start from the drafted ones and are kept across a re-read, as for flowcharts. `PATCH` refuses
+`json_data` for charts (correct the data in Visualizations after confirming). `.../confirm` saves a `chart`
+STEM image through `clean_chart_json`; it needs the table (409 `missing: ["data"]`) and alt text; the long
+description is optional. No migration.
 
 ## Tables (migrations 0008, 0009 and 0010)
 
