@@ -230,7 +230,7 @@ def enqueue_describe_image_job():
     """Write short alt text and a long description for one picture. Form fields: `file`, `allow_llm` =
     "true" only when the person has agreed to send the picture to the AI model (through OpenRouter)
     this time, and optionally `what` (a few words saying what kind of figure it is). The job's result is
-    {short_alt, summary, decorative}. Nothing is saved: the person reads and edits the words first."""
+    {short_alt, summary}. Nothing is saved: the person reads and edits the words first."""
     from src import llm
 
     file = request.files.get("file")

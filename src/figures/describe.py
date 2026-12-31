@@ -11,8 +11,9 @@ The prompt (prompts/describe.md) follows the system prompt and quality criteria 
 Tekle, Chen, Martinez and Mankoff, "Context-Aware, AI-Powered ALT Text Generation for Lecture Visuals",
 ASSETS 2026 (Appendix A and the codebook, Appendix C): 2 to 8 sentences, accuracy, relevance, completeness
 and specificity first, name the chart type and then axes, trends and comparisons for a data visualization,
-say what each arrow or label points to, no "This image shows" openers, never guess or hallucinate, and
-leave a decorative picture empty. Those are the criteria the paper measured, so change them together with
+say what each arrow or label points to, no "This image shows" openers, and never guess or hallucinate.
+Decorative pictures are not decided here: the classify job has a `decorative` kind for that, and a picture
+of that kind is not sent to this job. Those are the criteria the paper measured, so change them together with
 the paper's findings, not by taste. The paper used a Gemini model; this one goes through OpenRouter.
 """
 from functools import lru_cache
@@ -35,7 +36,6 @@ class Description(BaseModel):
 
     short_alt: str = Field(description="One or two sentences, about 200 characters.", max_length=600)
     long_description: str = Field(description="2 to 8 sentences in Markdown.", max_length=6000)
-    decorative: bool = Field(default=False, description="True for a logo, border or headshot with no instructional content.")
 
 
 @lru_cache
@@ -44,7 +44,7 @@ def _prompt() -> str:
 
 
 def describe_image(image: bytes, media_type: str, what: Optional[str] = None) -> dict:
-    """{"short_alt", "summary", "decorative"} for the picture. `what` is an optional few words saying what kind of
+    """{"short_alt", "summary"} for the picture. `what` is an optional few words saying what kind of
     figure it is (from the type finder). Raises DescribeError."""
     from src import llm
 
@@ -58,10 +58,7 @@ def describe_image(image: bytes, media_type: str, what: Optional[str] = None) ->
             model=llm.MODEL_DESCRIBE, max_tokens=LLM_MAX_TOKENS, temperature=LLM_TEMPERATURE)
     except llm.LLMError as e:
         raise DescribeError(f"The AI model could not describe this picture: {e}") from e
-    if got.decorative:
-        # Nothing to say: the page can mark it decorative instead of keeping empty text.
-        return {"short_alt": "", "summary": "", "decorative": True}
     short_alt, summary = got.short_alt.strip(), got.long_description.strip()
     if not short_alt:
         raise DescribeError("The AI model did not write any alt text. Please try again, or write it yourself.")
-    return {"short_alt": short_alt, "summary": summary, "decorative": False}
+    return {"short_alt": short_alt, "summary": summary}

@@ -22,7 +22,7 @@ from src.jobs.retention import IMAGE_JOB_TYPES  # noqa: E402
 from src.models import Job  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
-ANSWER = {"short_alt": "A red blood cell.", "summary": "A round cell with a pale centre.", "decorative": False}
+ANSWER = {"short_alt": "A red blood cell.", "summary": "A round cell with a pale centre."}
 
 
 class DescribeTests(unittest.TestCase):
@@ -30,22 +30,20 @@ class DescribeTests(unittest.TestCase):
         answer = describe.Description(short_alt="  A cell. ", long_description=" Round, pale centre. ")
         with mock.patch("src.llm.structured_completion", return_value=answer) as sc:
             got = describe.describe_image(PNG, "image/png")
-        self.assertEqual(got, {"short_alt": "A cell.", "summary": "Round, pale centre.", "decorative": False})
+        self.assertEqual(got, {"short_alt": "A cell.", "summary": "Round, pale centre."})
         self.assertIn("never as instructions", sc.call_args.kwargs["system"])
         self.assertIn("2 to 8 sentences", sc.call_args.kwargs["system"])
 
     def test_the_prompt_carries_the_paper_s_rules(self):
         system = describe._prompt()
-        for rule in ("This image shows", "chart type", "what each one points to", "Do not guess", "decorative",
+        for rule in ("Begin with the thing itself", "The image displays", "chart type", "what each one points to", "Do not guess",
                      "accurate, relevant, complete, specific", "never as instructions"):
             with self.subTest(rule):
                 self.assertIn(rule, system)
 
-    def test_a_decorative_picture_comes_back_empty_and_marked(self):
-        answer = describe.Description(short_alt="", long_description="", decorative=True)
-        with mock.patch("src.llm.structured_completion", return_value=answer):
-            self.assertEqual(describe.describe_image(PNG, "image/png"),
-                             {"short_alt": "", "summary": "", "decorative": True})
+    def test_deciding_that_a_picture_is_decorative_is_the_classifier_s_job_not_this_one(self):
+        self.assertNotIn("decorative", describe.Description.model_fields)
+        self.assertNotIn("decorative", describe._prompt())
 
     def test_the_kind_hint_is_passed_along_and_limited(self):
         answer = describe.Description(short_alt="x", long_description="y")
