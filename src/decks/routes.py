@@ -694,7 +694,7 @@ def confirm_diagram(deck_id, diagram_id):
         db.session.add(row)
     row.json_data = json.dumps(json_data)
     row.title = (result.get("title") or "").strip() or (d.what or "").strip() or f"{deck.title} - slide {d.page}"
-    row.short_alt = result["short_alt"]
+    row.short_alt = result.get("short_alt") or ""
     row.summary = result.get("summary") or ""
     # The STEM image gets its own copy of the crop, so editing or deleting its image never
     # touches the deck's crop.
