@@ -945,6 +945,7 @@ class DeckFlowTests(unittest.TestCase):
         fid = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}/confirm").get_json()["flowchart_id"]
         rows = {r["flowchart_id"]: r for r in self.c.get("/flowcharts").get_json()}
         self.assertEqual(rows[fid]["deck_id"], deck_id)
+        self.assertEqual(rows[fid]["deck_page"], 1)
         # A deleted deck gives its images back to the plain list.
         self.c.delete(f"/lecture-decks/{deck_id}")
         rows = {r["flowchart_id"]: r for r in self.c.get("/flowcharts").get_json()}
