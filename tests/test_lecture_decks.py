@@ -23,24 +23,24 @@ os.environ["CIRCUITS_RENDER"] = "off"
 
 # See tests/test_circuit_jobs.py: the job runner imports the flowchart image pipeline on load.
 try:
-    import backend.diagrams.pipeline2  # noqa: F401
+    import src.diagrams.pipeline2  # noqa: F401
 except Exception:
-    _stub = types.ModuleType("backend.diagrams.pipeline2")
+    _stub = types.ModuleType("src.diagrams.pipeline2")
 
     def _unavailable(*args, **kwargs):
         raise RuntimeError("The flowchart image pipeline is not available in these tests")
 
     _stub.process_image = _unavailable
-    sys.modules["backend.diagrams.pipeline2"] = _stub
+    sys.modules["src.diagrams.pipeline2"] = _stub
 
 import httpx  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.decks import slides as slides_mod  # noqa: E402
-from backend.decks.slides import DeckError, check_url, download_url, fetch_link, suggest_mapping  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.models import Flowchart, Job, LectureDeck, StemImage  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.decks import slides as slides_mod  # noqa: E402
+from src.decks.slides import DeckError, check_url, download_url, fetch_link, suggest_mapping  # noqa: E402
+from src.db import db  # noqa: E402
+from src.models import Flowchart, Job, LectureDeck, StemImage  # noqa: E402
 
 
 def slide(kind: int) -> Image.Image:
@@ -238,7 +238,7 @@ class DeckFlowTests(unittest.TestCase):
         self.assertIn([0, 900, 100, 1000], boxes)
 
     def test_every_kind_of_figure_is_listed_but_only_circuits_become_boxes(self):
-        from backend.decks.schemas import DetectedRegion, SlideDetection
+        from src.decks.schemas import DetectedRegion, SlideDetection
 
         def region(box, kind, **kw):
             return DetectedRegion(x_min=box[0], y_min=box[1], x_max=box[2], y_max=box[3], kind="printed",
@@ -254,7 +254,7 @@ class DeckFlowTests(unittest.TestCase):
         provider = mock.Mock()
         provider.detect_circuits.return_value = found
         d = self.make_deck()
-        with mock.patch("backend.circuits.model.get_provider", return_value=provider):
+        with mock.patch("src.circuits.model.get_provider", return_value=provider):
             j = self.detect(d["deck_id"])
         self.assertEqual(j["status"], "done", j)
         self.assertEqual(j["result"]["found"], 1)
@@ -267,7 +267,7 @@ class DeckFlowTests(unittest.TestCase):
                          ["", "", "", "Figure 3. A section through the heart."])
 
     def test_the_figure_type_and_in_scope_never_disagree(self):
-        from backend.decks.schemas import DetectedRegion
+        from src.decks.schemas import DetectedRegion
 
         base = dict(x_min=0, y_min=0, x_max=500, y_max=500, kind="printed", what="x")
         self.assertEqual(DetectedRegion(**base, in_scope=True).diagram_type, "circuit")
@@ -288,8 +288,8 @@ class DeckFlowTests(unittest.TestCase):
         d = self.make_deck()
         broken = mock.Mock()
         broken.detect_circuits.side_effect = RuntimeError("Traceback at /srv/app/secret.py")
-        with mock.patch("backend.circuits.model.get_provider", return_value=broken), \
-                self.assertLogs("backend.jobs.worker", level="ERROR"):
+        with mock.patch("src.circuits.model.get_provider", return_value=broken), \
+                self.assertLogs("src.jobs.worker", level="ERROR"):
             j = self.detect(d["deck_id"])
         self.assertEqual(j["status"], "failed")
         self.assertNotIn("/srv/app", j["error"])
@@ -300,8 +300,8 @@ class DeckFlowTests(unittest.TestCase):
     def test_an_unexpected_error_while_reading_a_box_is_logged_not_shown(self):
         d = self.make_deck()
         diagram_id = self.boxes(d["deck_id"], 1, [{"box": [250, 300, 750, 800]}]).get_json()["diagrams"][0]["diagram_id"]
-        with mock.patch("backend.circuits.jobs.read_circuit_image", side_effect=OSError("/var/secret: denied")), \
-                self.assertLogs("backend.jobs.worker", level="ERROR"):
+        with mock.patch("src.circuits.jobs.read_circuit_image", side_effect=OSError("/var/secret: denied")), \
+                self.assertLogs("src.jobs.worker", level="ERROR"):
             j = self.job(self.read(d["deck_id"], diagram_id))
         self.assertEqual(j["status"], "failed")
         self.assertNotIn("/var/secret", j["error"])
@@ -334,7 +334,7 @@ class DeckFlowTests(unittest.TestCase):
             deck = LectureDeck.query.filter_by(deck_id=d["deck_id"]).first()
             deck.source_kind, deck.source_url = "link", "https://example.edu/week3.pdf"
             db.session.commit()
-        unreachable = mock.patch("backend.decks.routes._render_upload_or_link",
+        unreachable = mock.patch("src.decks.routes._render_upload_or_link",
                                  side_effect=DeckError("The link took too long to download."))
         with _Env(DECK_CHECKS_PER_HOUR="1"), unreachable:
             r = self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1")
@@ -347,9 +347,9 @@ class DeckFlowTests(unittest.TestCase):
             deck = LectureDeck.query.filter_by(deck_id=d["deck_id"]).first()
             deck.source_kind, deck.source_url = "link", "https://example.edu/week3.pdf"
             db.session.commit()
-        with mock.patch("backend.decks.routes._render_upload_or_link",
+        with mock.patch("src.decks.routes._render_upload_or_link",
                         side_effect=RuntimeError("token=abc123")), \
-                self.assertLogs("backend.decks.routes", level="ERROR"):
+                self.assertLogs("src.decks.routes", level="ERROR"):
             r = self.c.get(f"/lecture-decks/{d['deck_id']}/check?force=1").get_json()
         self.assertEqual(r["status"], "unreachable")
         self.assertEqual(r["message"], "The slides could not be checked just now.")

@@ -7,7 +7,7 @@ into or out of one of them:
 
 | `flowchart_type` | `json_data` | Checked by |
 |---|---|---|
-| `circuit` | a netlist; every derived view is rebuilt on the server | `backend/circuits/storage.py` (see `docs/circuits.md`) |
+| `circuit` | a netlist; every derived view is rebuilt on the server | `src/circuits/storage.py` (see `docs/circuits.md`) |
 | `chart` | `{"dataset": {columns, rows, name}, "config": {...}, "spec"?: {...}}` | `chart_validation.clean_chart_json` |
 | `described` | always `{}`: only the title, short alt text and long description | nothing to check |
 
@@ -15,14 +15,14 @@ They all use the same fields as any STEM image: `title`, `short_alt`, `summary` 
 description), the original picture and `image_public`, and `sharing` (`public`, `link`, `private`).
 So the same `/p/<slug>` page, sharing rules and Browse listing apply.
 
-The code is in `backend/figures/image_types.py` (the kinds) and `json_data_for_type` and `type_change_error`
-in `backend/routes/api.py`. Guests can save only the ordinary kinds.
+The code is in `src/figures/image_types.py` (the kinds) and `json_data_for_type` and `type_change_error`
+in `src/routes/api.py`. Guests can save only the ordinary kinds.
 
 The older `charts` table and `/charts` routes still exist and are unchanged; so do long descriptions.
 
 ## Copying the older charts and long descriptions
 
-`flask migrate-to-stem-images` (`backend/legacy_migration.py`) copies them into STEM image rows. Run
+`flask migrate-to-stem-images` (`src/legacy_migration.py`) copies them into STEM image rows. Run
 `--dry-run` first: it prints how many it would copy, how many could not be read, how many links clash
 with an existing STEM image, and how many charts are public (those will appear in Browse).
 

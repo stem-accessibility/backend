@@ -11,7 +11,7 @@ __pycache__/
 .DS_Store
 instance/
 data/
-backend/data/
+src/data/
 .venv-unichart
  
 # service-account credentials

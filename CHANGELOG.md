@@ -6,7 +6,16 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+### Changed
+- The Python package folder `backend/backend/` is now `backend/src/`. No change in behaviour, URLs or the
+  database. Anything that imports it must use `src` instead of `backend`: `gunicorn src.wsgi:app`,
+  `python -m src.app`, `python -m src.jobs.worker`, `FLASK_APP=src.app_factory:create_app`. The
+  Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
+
 ### Added
+- `POST /jobs/describe-image`: writes short alt text (one or two sentences) and a long description (2 to 8
+  sentences, Markdown) for one picture, for a `described` STEM image. Needs `allow_llm=true`; saves nothing and
+  empties the picture from the job like the other image jobs. Settings: `LLM_MODEL_DESCRIBE`, `DESCRIBE_PER_HOUR`.
 - `flask migrate-to-stem-images [--dry-run]`: copies the older charts and long descriptions into STEM image
   rows (`chart` and `described`), keeping their public links, owners and dates and never widening sharing.
   The old rows stay. Safe to run again. See `docs/stem-image-types.md`.
@@ -44,6 +53,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
 - Guests cannot save charts or described images (they need an account, like circuits).
 
 ### Changed
+- When the built-in chart reader cannot be reached, the person now sees a plain message ("The built-in chart
+  reader is not available right now…") instead of the raw connection error, which names an internal host and
+  port. The detail is written to the server log.
 - Code layout only, no change in behaviour, URLs or the database: the backend package has one folder
   per kind of image and one for slide decks. `figures/` (the kind list, image types, classify-image),
   `circuits/` (circuit code and its routes), `charts/` (chart extraction, validation, routes),

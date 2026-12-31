@@ -1,7 +1,7 @@
 """Boolean expressions and truth tables for circuits (ported from the capstone)."""
 
 import unittest
-from backend.circuits.logic import analyze
+from src.circuits.logic import analyze
 from tests import circuit_fixtures as fx
 from tests.circuit_fixtures import make_netlist
 

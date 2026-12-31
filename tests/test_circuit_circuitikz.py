@@ -3,7 +3,7 @@
 import unittest
 import re
 
-from backend.circuits.circuitikz import generate_circuitikz
+from src.circuits.circuitikz import generate_circuitikz
 from tests import circuit_fixtures as fx
 from tests.circuit_fixtures import make_netlist
 

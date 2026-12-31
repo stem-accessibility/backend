@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from backend.circuits import render
+from src.circuits import render
 
 
 def _completed(returncode=1, stdout="", stderr=""):
@@ -23,7 +23,7 @@ class RenderErrorTests(unittest.TestCase):
     def test_a_failed_compile_keeps_the_tex_log_in_the_server_log(self):
         tex_log = "! LaTeX Error: File `secret.sty' not found.\nl.3 /home/app/.config/private"
         with mock.patch.object(render.subprocess, "run", return_value=_completed(1, tex_log)), \
-                self.assertLogs("backend.circuits.render", level="WARNING") as logs:
+                self.assertLogs("src.circuits.render", level="WARNING") as logs:
             result = render.render_document("\\documentclass{standalone}")
         self.assertFalse(result.available)
         self.assertEqual(result.error, "The preview could not be compiled. The CircuiTikZ source is still available.")
@@ -54,7 +54,7 @@ class TexEnvironmentTests(unittest.TestCase):
 
     def compile_env(self):
         with mock.patch.object(render.subprocess, "run", return_value=_completed(1, "failed")) as run, \
-                self.assertLogs("backend.circuits.render", level="WARNING"):
+                self.assertLogs("src.circuits.render", level="WARNING"):
             render.render_document("\\documentclass{standalone}")
         return run.call_args.kwargs["env"]
 
@@ -73,8 +73,8 @@ class TexEnvironmentTests(unittest.TestCase):
         self.assertNotIn("ACCESSFLOW_OPENROUTER_API_KEY", env)
 
     def test_the_pdf_renderer_child_sees_only_path_and_pythonpath(self):
-        from backend.decks import pdf_render
-        from backend.decks.slides import DeckError
+        from src.decks import pdf_render
+        from src.decks.slides import DeckError
 
         failed = _completed(pdf_render.KNOWN_ERROR_EXIT, b'{"error": "The PDF could not be read."}', b"")
         with mock.patch.object(pdf_render.subprocess, "run", return_value=failed) as run, \

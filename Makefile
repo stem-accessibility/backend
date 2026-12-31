@@ -2,13 +2,13 @@
 VENV := .venv
 PYTHON := $(VENV)/bin/python
 FLASK := $(VENV)/bin/flask
-export FLASK_APP := backend.app_factory:create_app
+export FLASK_APP := src.app_factory:create_app
 
 test:               ## run the unit tests
 	$(PYTHON) -m unittest discover -s tests
 
 run:                ## start the dev server on http://localhost:4999
-	$(PYTHON) -m backend.app
+	$(PYTHON) -m src.app
 
 migrate:            ## apply pending migrations to DATABASE_URL
 	$(FLASK) db upgrade

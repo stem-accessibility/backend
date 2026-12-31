@@ -16,12 +16,12 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.charts.chart_validation import clean_spec  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.models import Job  # noqa: E402
-from backend.charts import chart_extract as ce  # noqa: E402
-from backend.charts.chart_spec import build_config, build_spec  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.charts.chart_validation import clean_spec  # noqa: E402
+from src.db import db  # noqa: E402
+from src.models import Job  # noqa: E402
+from src.charts import chart_extract as ce  # noqa: E402
+from src.charts.chart_spec import build_config, build_spec  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
@@ -121,7 +121,7 @@ class AiReaderTests(unittest.TestCase):
         return ce.ChartRead(**values)
 
     def test_an_answer_becomes_a_table_with_its_labels(self):
-        with mock.patch("backend.llm.structured_completion", return_value=self.read()) as sc:
+        with mock.patch("src.llm.structured_completion", return_value=self.read()) as sc:
             x = ce.extract_with_llm(PNG, "image/png")
         self.assertEqual(x.extractor, "llm")
         self.assertEqual(x.columns, ["Region", "Units"])
@@ -134,32 +134,32 @@ class AiReaderTests(unittest.TestCase):
         self.assertEqual(kwargs["temperature"], 0)
 
     def test_values_that_are_not_printed_are_marked_estimated(self):
-        with mock.patch("backend.llm.structured_completion", return_value=self.read(values_printed=False)):
+        with mock.patch("src.llm.structured_completion", return_value=self.read(values_printed=False)):
             self.assertTrue(ce.extract_with_llm(PNG).values_are_estimated)
 
     def test_an_unusual_chart_type_falls_back_to_the_cheap_suggestion(self):
-        with mock.patch("backend.llm.structured_completion", return_value=self.read(chart_type="other")):
+        with mock.patch("src.llm.structured_completion", return_value=self.read(chart_type="other")):
             self.assertEqual(ce.extract_with_llm(PNG).chart_type, "bar")
 
     def test_an_answer_with_no_rows_is_an_error(self):
-        with mock.patch("backend.llm.structured_completion", return_value=self.read(rows=[])):
+        with mock.patch("src.llm.structured_completion", return_value=self.read(rows=[])):
             with self.assertRaises(ce.ExtractionError):
                 ce.extract_with_llm(PNG)
 
     def test_a_model_failure_is_an_error_with_a_readable_message(self):
-        from backend import llm
+        from src import llm
 
-        with mock.patch("backend.llm.structured_completion", side_effect=llm.LLMError("The AI provider rejected the API key.")):
+        with mock.patch("src.llm.structured_completion", side_effect=llm.LLMError("The AI provider rejected the API key.")):
             with self.assertRaisesRegex(ce.ExtractionError, "rejected the API key"):
                 ce.extract_with_llm(PNG)
 
     def test_the_chart_has_its_own_model_setting(self):
-        from backend import llm
+        from src import llm
 
         self.assertEqual(llm.MODEL_CHART, os.environ.get("LLM_MODEL_CHART") or llm.MODEL_EDGES)
 
     def test_the_image_goes_to_the_model_as_one_picture_and_one_question(self):
-        from backend import llm
+        from src import llm
 
         parts = llm.image_content(PNG, "image/png", "Read it.")
         self.assertEqual([p["type"] for p in parts], ["image_url", "text"])
@@ -336,3 +336,22 @@ class OptionsAndGuestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BuiltInReaderDown(unittest.TestCase):
+    """When the built-in reader cannot be reached, the person gets a plain message, not the exception."""
+
+    def test_the_message_has_no_host_port_or_exception_text(self):
+        import requests
+        boom = requests.exceptions.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=5060): Max retries exceeded with url: /extract")
+        with mock.patch.dict("os.environ", {"UNICHART_URL": "http://127.0.0.1:5060"}), \
+             mock.patch("requests.post", side_effect=boom), \
+             self.assertLogs(ce.log, level="WARNING") as logs:
+            with self.assertRaises(ce.ExtractionError) as cm:
+                ce.extract_with_unichart(b"x")
+        text = str(cm.exception)
+        self.assertIn("not available right now", text)
+        for leak in ("127.0.0.1", "5060", "HTTPConnectionPool", "Max retries"):
+            self.assertNotIn(leak, text)
+        self.assertIn("5060", logs.output[0])  # the detail is kept for the server log

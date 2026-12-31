@@ -17,7 +17,7 @@ Third-party notice: Ultralytics YOLO (AGPL-3.0)
 The terms above apply to the original source code in this repository. This
 software depends on Ultralytics YOLO (https://github.com/ultralytics/ultralytics),
 which is licensed under the GNU Affero General Public License v3.0, and includes
-model weights (backend/pipeline/models/best.pt) trained with it. That component
+model weights trained with it. That component
 remains subject to the AGPL-3.0, including its network-use provision (section 13).
 See https://www.gnu.org/licenses/agpl-3.0.html and the Ultralytics license at
 https://github.com/ultralytics/ultralytics/blob/main/LICENSE. Other dependencies

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from backend.diagrams import ocr
+from src.diagrams import ocr
 
 
 class LazyClientTests(unittest.TestCase):

@@ -16,13 +16,13 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.image_store import get_store  # noqa: E402
-from backend.legacy_migration import (  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.db import db  # noqa: E402
+from src.image_store import get_store  # noqa: E402
+from src.legacy_migration import (  # noqa: E402
     chart_row_id, long_description_row_id, migrate_legacy, report_lines,
 )
-from backend.models import Chart, Flowchart, LongDescription, StemImage  # noqa: E402
+from src.models import Chart, Flowchart, LongDescription, StemImage  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
 DATA_URL = "data:image/png;base64," + base64.b64encode(PNG).decode()

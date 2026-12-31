@@ -8,11 +8,11 @@ import re
 import unittest
 from pathlib import Path
 
-from backend.circuits import tactile_spec as sp
-from backend.circuits.braille import to_braille_notes
-from backend.circuits.ir import build_ir
-from backend.circuits.logic import analyze
-from backend.circuits.tactile import braille_w, generate_tactile
+from src.circuits import tactile_spec as sp
+from src.circuits.braille import to_braille_notes
+from src.circuits.ir import build_ir
+from src.circuits.logic import analyze
+from src.circuits.tactile import braille_w, generate_tactile
 from tests import circuit_fixtures as fx
 
 # Unicode braille (U+2800 + dot mask) -> North American ASCII braille, as liblouis prints it.
@@ -92,7 +92,7 @@ class KeyTextTests(unittest.TestCase):
         self.assertTrue(any(row.startswith("G1: XOR of") for row in result.key))
 
     def test_older_saved_results_without_key_still_load(self):
-        from backend.circuits.schemas import TactileResult
+        from src.circuits.schemas import TactileResult
 
         r = TactileResult.model_validate({"schematic_svg": None, "key_svg": None, "violations": [], "extensions": []})
         self.assertEqual(r.key, [])
@@ -101,8 +101,8 @@ class KeyTextTests(unittest.TestCase):
         from unittest import mock
 
         n = fx.half_adder()
-        with mock.patch("backend.circuits.tactile._generate", side_effect=ValueError("internal detail")), \
-                self.assertLogs("backend.circuits.tactile", level="ERROR"):
+        with mock.patch("src.circuits.tactile._generate", side_effect=ValueError("internal detail")), \
+                self.assertLogs("src.circuits.tactile", level="ERROR"):
             result = generate_tactile(build_ir(n), analyze(n, 6))
         self.assertIsNone(result.schematic_svg)
         self.assertEqual(result.violations, ["The tactile graphic could not be generated for this circuit."])

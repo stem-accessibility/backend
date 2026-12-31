@@ -11,7 +11,7 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import cors_origin_patterns  # noqa: E402
+from src.app_factory import cors_origin_patterns  # noqa: E402
 
 
 def allowed(patterns, origin):

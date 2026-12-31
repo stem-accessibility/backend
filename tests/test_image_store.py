@@ -1,4 +1,4 @@
-"""Originals live in stem_images, behind backend.image_store, and are removed with their STEM image.
+"""Originals live in stem_images, behind src.image_store, and are removed with their STEM image.
     .venv/bin/python -m unittest tests.test_image_store -v
 """
 import base64
@@ -13,17 +13,17 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.image_store import (  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.db import db  # noqa: E402
+from src.image_store import (  # noqa: E402
     ImageError,
     get_store,
     migrate_legacy_images,
     parse_data_url,
     to_data_url,
 )
-from backend.image_store import set_flowchart_image  # noqa: E402
-from backend.models import Flowchart, LongDescription, StemImage  # noqa: E402
+from src.image_store import set_flowchart_image  # noqa: E402
+from src.models import Flowchart, LongDescription, StemImage  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 URL = to_data_url(PNG, "image/png")
@@ -44,7 +44,7 @@ class ParseTests(unittest.TestCase):
 
     def test_size_cap(self):
         big = to_data_url(b"x" * 20, "image/png")
-        with unittest.mock.patch("backend.image_store.MAX_IMAGE_BYTES", 10):
+        with unittest.mock.patch("src.image_store.MAX_IMAGE_BYTES", 10):
             with self.assertRaises(ImageError):
                 parse_data_url(big)
 

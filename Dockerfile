@@ -8,7 +8,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Tectonic, a self-contained TeX engine, so circuit drawings can be previewed (backend/circuits/render.py).
+# Tectonic, a self-contained TeX engine, so circuit drawings can be previewed (src/circuits/render.py).
 # The download is pinned to a version and checked against its SHA-256; the build stops if they differ.
 # To upgrade: set TECTONIC_VERSION, download that release's x86_64-unknown-linux-musl tarball yourself,
 # run `shasum -a 256` on it, and put the result in TECTONIC_SHA256.
@@ -39,7 +39,7 @@ COPY . .
 
 # Compiles a sample with every kind of part. This fills the Tectonic package cache and fails the build
 # if nothing can be rendered, so a broken install never reaches Cloud Run.
-RUN python -m backend.circuits.render
+RUN python -m src.circuits.render
 
 # Scale-to-zero defaults (Cloud Run): run each job inside the request that created it
 # instead of in a background thread. Override both for an always-on host.
@@ -47,4 +47,4 @@ ENV RUN_JOBS_INLINE=1 \
     RUN_WORKER_IN_PROCESS=0
 
 # One gunicorn process, several request threads.
-CMD ["sh", "-c", "exec gunicorn backend.wsgi:app --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 8 --timeout 600"]
+CMD ["sh", "-c", "exec gunicorn src.wsgi:app --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 8 --timeout 600"]
