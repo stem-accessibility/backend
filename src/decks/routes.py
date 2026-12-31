@@ -626,6 +626,35 @@ def _diagram_sharing(deck):
     return "private" if current_sharing(deck) == "private" else "link"
 
 
+_STRUCTURE_NAMES = {"flowchart": "flowchart", "tree": "tree", "bt": "binary tree", "ll": "linked list"}
+
+
+def structure_alt(kind, title, json_data):
+    """Plain alt text built from a read diagram or chart, for one that has none. It says only what is certain from
+    the structure (what kind, how big, what it is called), so it is better than nothing, never wrong."""
+    name = (title or "").strip()
+    if kind == "circuit":
+        # The circuit describes itself; use its own short description, else say only what it is.
+        said = (((json_data or {}).get("circuit") or {}).get("description") or {}).get("short_alt")
+        if isinstance(said, str) and said.strip():
+            return said.strip()
+        return f"Logic circuit{': ' + name if name else ''}."
+    if kind == "chart":
+        table = (json_data or {}).get("dataset") or {}
+        config = (json_data or {}).get("config") or {}
+        rows, columns = len(table.get("rows") or []), table.get("columns") or []
+        kind_word = f"{config['preset']} chart" if config.get("preset") else "chart"
+        what = f"{kind_word.capitalize()}{': ' + name if name else ''}."
+        value, cat = config.get("valueColumn"), config.get("categoryColumn") or config.get("timeColumn")
+        by = f" of {value}{' by ' + cat if cat else ''}" if value else ""
+        return f"{what} Data{by}: {rows} {'row' if rows == 1 else 'rows'}, {len(columns)} {'column' if len(columns) == 1 else 'columns'}."
+    nodes = len((json_data or {}).get("nodes") or [])
+    edges = len((json_data or {}).get("edges") or [])
+    word = _STRUCTURE_NAMES.get(kind, "diagram")
+    return (f"{word.capitalize()}{': ' + name if name else ''}. {nodes} {'shape' if nodes == 1 else 'shapes'} and "
+            f"{edges} {'link' if edges == 1 else 'links'}.")
+
+
 @lecture_decks_bp.route("/lecture-decks/<deck_id>/diagrams/<diagram_id>/confirm", methods=["POST"])
 @require_auth
 def confirm_diagram(deck_id, diagram_id):
@@ -694,7 +723,11 @@ def confirm_diagram(deck_id, diagram_id):
         db.session.add(row)
     row.json_data = json.dumps(json_data)
     row.title = (result.get("title") or "").strip() or (d.what or "").strip() or f"{deck.title} - slide {d.page}"
-    row.short_alt = result.get("short_alt") or ""
+    row.short_alt = (result.get("short_alt") or "").strip()
+    if not row.short_alt and not described:
+        # A read circuit, diagram or chart needs no alt text from the TA: it is built from what was read (the TA's
+        # own words, or the model's draft, always come first). A picture, table or equation does need its alt text.
+        row.short_alt = structure_alt(d.kind, row.title, json_data)
     row.summary = result.get("summary") or ""
     # The STEM image gets its own copy of the crop, so editing or deleting its image never
     # touches the deck's crop.
