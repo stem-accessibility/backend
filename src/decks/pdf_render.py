@@ -32,11 +32,11 @@ def limits() -> dict:
     """Read per call so tests and deployments can change them without a restart."""
     return {
         "max_bytes": _int_env("DECK_MAX_BYTES", 20 * 1024 * 1024),
-        "max_pages": _int_env("DECK_MAX_PAGES", 20),
+        "max_pages": _int_env("DECK_MAX_PAGES", 100),
         "width": _int_env("DECK_SLIDE_WIDTH", 1600),
         "max_height": _int_env("DECK_SLIDE_MAX_HEIGHT", 2400),
         "memory_mb": _int_env("DECK_RENDER_MEMORY_MB", 1024),
-        "timeout_s": _int_env("DECK_RENDER_TIMEOUT_S", 90),
+        "timeout_s": _int_env("DECK_RENDER_TIMEOUT_S", 180),
     }
 
 
@@ -48,10 +48,14 @@ class RenderedSlide:
     height: int
     hash: str
     dhash: str
+    text: str = ""  # the PDF's own text layer, if it has one
+    image_boxes: tuple = ()  # embedded pictures, [x0, y0, x1, y1] in 0..1000
 
 
 _ROOT = Path(__file__).resolve().parents[2]  # the directory that holds the `backend` package
 MAX_PNG_BYTES = 12 * 1024 * 1024
+MAX_TEXT = 6000
+MAX_IMAGE_BOXES = 40
 KNOWN_ERROR_EXIT = 3
 
 
@@ -102,13 +106,64 @@ def render_pdf(data: bytes) -> list[RenderedSlide]:
             w, h = int(p["width"]), int(p["height"])
             if w > lim["width"] or h > lim["max_height"]:
                 raise DeckError("A slide rendered larger than allowed.")
-            slides.append(RenderedSlide(i, path.read_bytes(), w, h, str(p["hash"]), str(p["dhash"])))
+            slides.append(RenderedSlide(i, path.read_bytes(), w, h, str(p["hash"]), str(p["dhash"]),
+                                        _clean_text(p.get("text")), _clean_boxes(p.get("image_boxes"))))
         if not slides:
             raise DeckError("The PDF has no pages.")
         return slides
 
 
+def _clean_text(value) -> str:
+    return " ".join(value.split())[:MAX_TEXT] if isinstance(value, str) else ""
+
+
+def _clean_boxes(value) -> tuple:
+    """Boxes from the child, checked again here: the parent never trusts what the child printed."""
+    out = []
+    for b in value if isinstance(value, list) else []:
+        try:
+            x0, y0, x1, y1 = (float(v) for v in b)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= x0 < x1 <= 1000 and 0 <= y0 < y1 <= 1000:
+            out.append((x0, y0, x1, y1))
+        if len(out) >= MAX_IMAGE_BOXES:
+            break
+    return tuple(out)
+
+
 # --- child ----------------------------------------------------------------------------------
+
+
+def _embedded_image_boxes(page, pdfium):
+    """Where the page's own pictures are, as [x0, y0, x1, y1] in 0..1000 from the top left.
+
+    Only for a plain page: a rotated or cropped one needs more transforms than are worth the risk, and
+    the model's boxes are kept there. Tiny pictures (decoration) and a picture that is the whole slide
+    (a background) are left out, as are pictures nested inside another object. Idea from PR #5.
+    """
+    width, height = page.get_size()
+    if page.get_rotation() or tuple(page.get_bbox()) != (0, 0, width, height):
+        return []
+    boxes = []
+    for obj in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]):
+        if obj.level:
+            continue
+        left, bottom, right, top = obj.get_bounds()
+        box = [max(0, left / width * 1000), max(0, (height - top) / height * 1000),
+               min(1000, right / width * 1000), min(1000, (height - bottom) / height * 1000)]
+        area = (box[2] - box[0]) * (box[3] - box[1])
+        if box[0] < box[2] and box[1] < box[3] and 10000 < area < 900000:
+            boxes.append([round(v, 1) for v in box])
+    return boxes
+
+
+def _page_text(page) -> str:
+    textpage = page.get_textpage()
+    try:
+        return " ".join(textpage.get_text_range().split())[:MAX_TEXT]
+    finally:
+        textpage.close()
 
 
 def _fail(message: str):
@@ -155,6 +210,15 @@ def _child(argv: list[str]) -> None:
         pw, ph = page.get_width(), page.get_height()
         if pw <= 0 or ph <= 0:
             _fail(f"Page {i + 1} has no size.")
+        # Extras only: a page whose text or pictures cannot be read still renders.
+        try:
+            text = _page_text(page)
+        except Exception:
+            text = ""
+        try:
+            image_boxes = _embedded_image_boxes(page, pdfium)
+        except Exception:
+            image_boxes = []
         # Render at the slide width, unless that would make a very tall page taller than allowed.
         scale = min(width / pw, max_height / ph)
         img = page.render(scale=scale).to_pil().convert("RGB")
@@ -165,7 +229,8 @@ def _child(argv: list[str]) -> None:
         img.save(buf, format="PNG", optimize=True)
         (Path(tmp) / f"page-{i + 1}.png").write_bytes(buf.getvalue())
         pages.append({"width": img.width, "height": img.height,
-                      "hash": content_hash(img), "dhash": difference_hash(img)})
+                      "hash": content_hash(img), "dhash": difference_hash(img),
+                      "text": text, "image_boxes": image_boxes})
     pdf.close()
     sys.stdout.write(json.dumps({"pages": pages}))
 

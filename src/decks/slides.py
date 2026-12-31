@@ -92,6 +92,24 @@ def iou(a, b) -> float:
     return inter / union if union else 0.0
 
 
+SNAP_IOU = 0.4
+
+
+def snap_to_images(box, image_boxes) -> list[int]:
+    """Widen a found box to the exact edges of the one embedded picture it matches.
+
+    `image_boxes` are the page's own pictures ([x0, y0, x1, y1], 0..1000). A picture matches when the box
+    and it overlap by more than SNAP_IOU. When the box matches several pictures it is left alone: they may
+    be separate figures, and merging them would be wrong. The box only ever grows, so labels the model
+    included outside the picture are kept. Idea from PR #5 (Xunmei-liu).
+    """
+    matches = [b for b in image_boxes if iou(box, b) > SNAP_IOU]
+    if len(matches) != 1:
+        return list(box)
+    m = matches[0]
+    return clean_box([min(box[0], m[0]), min(box[1], m[1]), max(box[2], m[2]), max(box[3], m[3])])
+
+
 def crop_box(img: Image.Image, box) -> Image.Image:
     """The part of a slide inside `box`, with a little padding so edge labels are kept."""
     p = CROP_PADDING
