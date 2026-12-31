@@ -646,6 +646,10 @@ def _published_flowchart_or_none(public_slug: str):
 @require_auth
 def clone_published_flowchart(public_slug):
     """Copy a published STEM image into the signed-in user's private workspace so they can edit it."""
+    clone_limit = int(os.environ.get("CLONES_PER_HOUR", "30"))
+    if not limiter.allow(f"clone:{g.user_id}", clone_limit, 3600):
+        return error(429, "You have made a lot of copies in the last hour. Please wait a while and try again.")
+
     source = _published_flowchart_or_none(public_slug)
     if not source:
         return error(404, "Not found")
@@ -659,8 +663,9 @@ def clone_published_flowchart(public_slug):
         )
     except _CircuitRejected as e:
         return circuit_error(e)
-    except ValueError as e:
-        return error(400, str(e))
+    except ValueError:
+        print("Validation error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(400, "This STEM image could not be copied because its stored data is invalid.")
 
     base_title = (source.title or "").strip()
     clone_title = f"{base_title} (Copy)" if base_title else "Untitled copy"
@@ -689,12 +694,14 @@ def clone_published_flowchart(public_slug):
 
         db.session.add(clone)
         db.session.commit()
-    except ImageError as e:
+    except ImageError:
         db.session.rollback()
-        return error(400, str(e))
-    except Exception as e:
+        print("Image error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(400, "Could not copy the image attached to this diagram.")
+    except Exception:
         db.session.rollback()
-        return error(500, str(e))
+        print("Error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(500, "Could not make a copy right now. Please try again.")
 
     return jsonify(serialize_flowchart(clone, include_json=True)), 201
 

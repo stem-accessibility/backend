@@ -223,6 +223,21 @@ class CloneAndNotesTests(unittest.TestCase):
             after = Flowchart.query.count()
         self.assertEqual(after, before)
 
+    def test_clone_enforces_hourly_quota(self):
+        from src.guest import limiter
+
+        orig = self.publish_image(owner="instructor")
+        slug = orig["public_slug"]
+        limiter.reset()
+        with patch.dict(os.environ, {"CLONES_PER_HOUR": "2"}):
+            with self.as_user("quota-student"):
+                self.assertEqual(self.c.post(f"/p/{slug}/clone").status_code, 201)
+                self.assertEqual(self.c.post(f"/p/{slug}/clone").status_code, 201)
+                r3 = self.c.post(f"/p/{slug}/clone")
+                self.assertEqual(r3.status_code, 429)
+                self.assertIn("copies", r3.get_json()["error"].lower())
+        limiter.reset()
+
 
 if __name__ == "__main__":
     unittest.main()
