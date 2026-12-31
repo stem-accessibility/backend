@@ -481,7 +481,7 @@ def get_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     slide = _slide_or_none(deck, d.page)
     return jsonify(serialize_diagram(d, slide.content_hash if slide else None, full=True)), 200
 
@@ -504,7 +504,7 @@ def process_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     problem = _not_readable(d)
     if problem:
         return _error(400, problem)
@@ -532,7 +532,7 @@ def describe_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     problem = _not_describable(d)
     if problem:
         return _error(400, problem)
@@ -550,7 +550,7 @@ def crop_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     if d.skipped:
         return _error(400, "This box is set aside. Bring it back first.")
     try:
@@ -584,7 +584,7 @@ def update_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     if d.status == "processing":
         return _error(409, "Wait until the box has been read")
     data = request.get_json(silent=True) or {}
@@ -668,7 +668,7 @@ def confirm_diagram(deck_id, diagram_id):
     deck = _deck_or_none(deck_id)
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
-        return _error(404, "Diagram not found")
+        return _error(404, "Figure not found")
     described = is_described(d.kind)
     structured = d.kind in work.STRUCTURE_KINDS
     charted = d.kind == "chart"
@@ -695,7 +695,7 @@ def confirm_diagram(deck_id, diagram_id):
         missing.append("summary")
     if missing:
         names = {"circuit": "the circuit", "diagram": "the shapes and links (read the box first)", "data": "the chart's data (read the box first)", "short_alt": "the short alt text", "summary": "the long description"}
-        return _error(409, "This diagram can't be saved yet. Missing: " + ", ".join(names[m] for m in missing) + ".",
+        return _error(409, "This figure can't be saved yet. Missing: " + ", ".join(names[m] for m in missing) + ".",
                       missing=missing)
 
     row = _owned_flowchart(d.flowchart_id)

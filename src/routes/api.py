@@ -665,7 +665,7 @@ def clone_published_flowchart(public_slug):
         return circuit_error(e)
     except ValueError:
         print("Validation error in POST /p/<slug>/clone:", traceback.format_exc())
-        return error(400, "This STEM image could not be copied because its stored data is invalid.")
+        return error(400, "This figure could not be copied because its stored data is invalid.")
 
     base_title = (source.title or "").strip()
     clone_title = f"{base_title} (Copy)" if base_title else "Untitled copy"
@@ -697,7 +697,7 @@ def clone_published_flowchart(public_slug):
     except ImageError:
         db.session.rollback()
         print("Image error in POST /p/<slug>/clone:", traceback.format_exc())
-        return error(400, "Could not copy the image attached to this diagram.")
+        return error(400, "Could not copy the image attached to this figure.")
     except Exception:
         db.session.rollback()
         print("Error in POST /p/<slug>/clone:", traceback.format_exc())
