@@ -197,6 +197,114 @@ class CloneAndNotesTests(unittest.TestCase):
             remaining = self.c.get(f"/p/{slug}/notes").get_json()["notes"]
             self.assertEqual([n["note_id"] for n in remaining], [n2["note_id"]])
 
+    def test_notes_are_shared_between_the_original_and_the_students_own_copy(self):
+        orig = self.publish_image(owner="instructor")
+        slug = orig["public_slug"]
+        with self.as_user("student-a"):
+            on_original = self.c.post(f"/p/{slug}/notes", json={"body": "Written on the original"}).get_json()
+            copy = self.c.post(f"/p/{slug}/clone").get_json()
+            cid = copy["flowchart_id"]
+            # The copy has no public link: its notes are reached by its id, and include the original's.
+            seen = self.c.get(f"/flowcharts/{cid}/notes").get_json()["notes"]
+            self.assertEqual([n["body"] for n in seen], ["Written on the original"])
+            on_copy = self.c.post(f"/flowcharts/{cid}/notes", json={"body": "Written on the copy"})
+            self.assertEqual(on_copy.status_code, 201, on_copy.get_data(as_text=True))
+            # ... and the original shows the copy's note.
+            both = self.c.get(f"/p/{slug}/notes").get_json()["notes"]
+            self.assertEqual([n["body"] for n in both], ["Written on the original", "Written on the copy"])
+            # A note can be edited and deleted from either side.
+            note_id = on_original["note_id"]
+            self.assertEqual(self.c.put(f"/flowcharts/{cid}/notes/{note_id}", json={"body": "Edited on the copy"}).status_code, 200)
+            self.assertEqual(self.c.delete(f"/flowcharts/{cid}/notes/{on_copy.get_json()['note_id']}").status_code, 200)
+            left = self.c.get(f"/p/{slug}/notes").get_json()["notes"]
+            self.assertEqual([n["body"] for n in left], ["Edited on the copy"])
+        # Another student sees none of it, and cannot reach the copy's notes.
+        with self.as_user("student-b"):
+            self.assertEqual(self.c.get(f"/p/{slug}/notes").get_json()["notes"], [])
+            self.assertEqual(self.c.get(f"/flowcharts/{cid}/notes").status_code, 404)
+            # Their own copy does not share notes with student A's.
+            mine = self.c.post(f"/p/{slug}/clone").get_json()["flowchart_id"]
+            self.assertEqual(self.c.get(f"/flowcharts/{mine}/notes").get_json()["notes"], [])
+
+    def test_a_figure_page_names_the_shared_deck_it_came_from(self):
+        from src.db import db
+        from src.models import Flowchart, LectureDeck, LectureDiagram
+
+        orig = self.publish_image(owner="instructor")
+        slug = orig["public_slug"]
+        with self.app.app_context():
+            fc = Flowchart.query.filter_by(public_slug=slug).first()
+            self.assertIsNone(self.c.get(f"/p/{slug}").get_json()["deck"])
+            deck = LectureDeck(deck_id="deck-1", owner_id="instructor", title="Week 3", is_published=True,
+                               visibility="link", public_slug="wk3")
+            db.session.add(deck)
+            db.session.add(LectureDiagram(diagram_id="dg-1", deck_id="deck-1", page=4, kind="flowchart",
+                                          status="confirmed", flowchart_id=fc.flowchart_id, box_json="[0, 0, 1000, 1000]"))
+            db.session.commit()
+        self.assertEqual(self.c.get(f"/p/{slug}").get_json()["deck"], {"title": "Week 3", "public_slug": "wk3", "page": 4})
+        # A deck that is not shared is not named.
+        with self.app.app_context():
+            d = LectureDeck.query.filter_by(deck_id="deck-1").first()
+            d.is_published = False
+            db.session.commit()
+        self.assertIsNone(self.c.get(f"/p/{slug}").get_json()["deck"])
+
+    def test_the_deck_page_lists_the_students_own_notes_for_its_figures(self):
+        from src.db import db
+        from src.models import Flowchart, LectureDeck, LectureDiagram
+
+        orig = self.publish_image(owner="instructor")
+        slug = orig["public_slug"]
+        with self.app.app_context():
+            fc = Flowchart.query.filter_by(public_slug=slug).first()
+            db.session.add(LectureDeck(deck_id="deck-2", owner_id=fc.owner_id, title="Week 4", is_published=True,
+                                       visibility="link", public_slug="wk4"))
+            db.session.add(LectureDiagram(diagram_id="dg-2", deck_id="deck-2", page=2, kind="flowchart",
+                                          status="confirmed", flowchart_id=fc.flowchart_id, box_json="[0, 0, 1000, 1000]"))
+            db.session.commit()
+        with self.as_user("student-a"):
+            self.c.post(f"/p/{slug}/notes", json={"body": "On the figure"})
+            copy = self.c.post(f"/p/{slug}/clone").get_json()["flowchart_id"]
+            self.c.post(f"/flowcharts/{copy}/notes", json={"body": "On my copy"})
+            got = self.c.get("/d/wk4/notes").get_json()["notes"]
+            self.assertEqual([(n["body"], n["public_slug"]) for n in got], [("On the figure", slug), ("On my copy", slug)])
+        with self.as_user("student-b"):
+            self.assertEqual(self.c.get("/d/wk4/notes").get_json()["notes"], [])
+        with self.as_user("student-a"):
+            self.assertEqual(self.c.get("/d/nope/notes").status_code, 404)
+
+    def test_student_preferences_have_defaults_are_checked_and_belong_to_one_account(self):
+        with self.as_user("student-a"):
+            got = self.c.get("/me/preferences").get_json()["preferences"]
+            self.assertEqual(got["layout"]["original_first"], False)
+            self.assertEqual(got["downloads"]["bundle_format"], "md")
+            self.assertEqual(got["downloads"]["include_notes"], True)
+            put = self.c.put("/me/preferences", json={"preferences": {
+                "layout": {"original_first": True, "show_alt_text": False},
+                "audio": {"prominent_button": True, "rate": 1.25},
+                "default_view": "navigable",
+                "downloads": {"bundle_format": "tex", "include_notes": False},
+                "nonsense": {"x": 1},
+            }})
+            self.assertEqual(put.status_code, 200, put.get_data(as_text=True))
+            p = self.c.get("/me/preferences").get_json()["preferences"]
+            self.assertEqual(p["layout"], {"original_first": True, "show_alt_text": False, "long_description": "expanded"})
+            self.assertEqual(p["audio"], {"prominent_button": True, "rate": 1.25})
+            self.assertEqual(p["default_view"], "navigable")
+            self.assertEqual(p["downloads"]["bundle_format"], "tex")
+            self.assertEqual(p["downloads"]["include_notes"], False)
+            self.assertEqual(p["downloads"]["figure_format"], "txt")  # kept at its default
+            self.assertNotIn("nonsense", p)
+            for bad in ({"layout": {"original_first": "yes"}}, {"audio": {"rate": 9}}, {"default_view": "x"},
+                        {"downloads": {"bundle_format": "pdf"}}):
+                r = self.c.put("/me/preferences", json={"preferences": bad})
+                self.assertEqual(r.status_code, 400, bad)
+                self.assertTrue(r.get_json()["error"])
+            # The refused ones changed nothing.
+            self.assertEqual(self.c.get("/me/preferences").get_json()["preferences"], p)
+        with self.as_user("student-b"):
+            self.assertEqual(self.c.get("/me/preferences").get_json()["preferences"]["layout"]["original_first"], False)
+
     def test_student_note_rejects_empty_body(self):
         orig = self.publish_image(owner="instructor")
         slug = orig["public_slug"]

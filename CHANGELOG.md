@@ -6,9 +6,23 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
-No database change; nothing to migrate.
+**Run `make migrate` (migration `0012`) before deploying:** it creates `student_preferences`.
+
+### Added
+- Student settings, kept per account: `GET` and `PUT /me/preferences` (migration `0012`, table `student_preferences`).
+  Layout (original figure first, alt text on the page, long description open or folded), audio (a large Read aloud
+  button, speed), the view to open first, and downloads (study bundle format, a figure's description format, source
+  files, notes). Unknown keys are dropped and bad values refused with a message; defaults are in `src/preferences.py`.
+- `GET /d/<slug>/notes`: the signed-in student's own notes on a shared deck's figures, so the deck page can show them.
+- `GET /p/<slug>` now carries `deck` (`{title, public_slug, page}`) when the figure is on a shared lecture deck, so its
+  page can link back. A deck that is not shared is not named.
+- Notes on a student's own copy of a figure: `GET`/`POST /flowcharts/<id>/notes` and `PUT`/`DELETE /flowcharts/<id>/notes/<note_id>`
+  (owner only; a copy has no public link).
 
 ### Changed
+- A student's notes on a figure and on their own copies of it are now one list: notes on the original show on the copy and
+  the other way round. Each note stays on the figure it was written on and stays private to its writer.
+- Confirming a read circuit, flowchart, tree, binary tree, linked list or chart that has no alt text (the TA wrote none and the
 - Confirming a read circuit, flowchart, tree, binary tree, linked list or chart that has no alt text (the TA wrote none and the
   model drafted none) now fills it in from what was read, for example "Flowchart: a process. 12 shapes and 14 links." (a circuit uses its own short description)
   The TA's own words, or the model's draft, always come first.

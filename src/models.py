@@ -42,6 +42,18 @@ class Flowchart(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
 
+class StudentPreference(db.Model):
+    """A signed-in student's reading and download settings: one row per account, the settings as JSON.
+    Validated and given defaults by src/preferences.py, so the column only ever holds known settings."""
+    __tablename__ = "student_preferences"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    data = db.Column(db.Text, nullable=False, default="{}")
+    updated_at = db.Column(
+        db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False
+    )
+
+
 class StudentNote(db.Model):
     """A signed-in student's private note on a shared STEM image, optionally anchored to one element."""
     __tablename__ = "student_notes"

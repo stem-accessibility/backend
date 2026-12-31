@@ -24,11 +24,13 @@ from src.figures.image_types import DESCRIBED_TYPE
 from src.image_store import get_store, to_data_url
 from src.decks import jobs as work
 from src.jobs import quota
-from src.models import Flowchart, LectureDeck, LectureDiagram, LectureSlide
+from src.models import Flowchart, LectureDeck, LectureDiagram, LectureSlide, StudentNote
 from src.routes.api import (
     CIRCUIT_TYPE,
     SHARING_STATES,
     _CircuitRejected,
+    _note_family_ids,
+    _serialize_note,
     apply_sharing,
     circuit_error,
     circuit_json_for_save,
@@ -807,6 +809,37 @@ def public_deck(public_slug):
     slides = LectureSlide.query.filter_by(deck_id=deck.deck_id).count()
     return jsonify({"title": deck.title, "slides": slides, "diagrams": out,
                     "updated_at": _iso(deck.updated_at)}), 200
+
+
+@lecture_decks_bp.route("/d/<public_slug>/notes", methods=["GET"])
+@require_auth
+def public_deck_notes(public_slug):
+    """The signed-in student's own notes on this deck's figures, so the deck page can show them.
+
+    Each note carries the `public_slug` of the figure it belongs to. Notes on the student's own copies of a
+    figure count for that figure too (see `_note_family_ids`)."""
+    deck = (LectureDeck.query.filter_by(public_slug=public_slug, is_published=True)
+            .filter(LectureDeck.deleted_at.is_(None)).first())
+    if not deck:
+        return _error(404, "Not found")
+    figures = []
+    for d in (LectureDiagram.query.filter_by(deck_id=deck.deck_id, status="confirmed")
+              .order_by(LectureDiagram.page, LectureDiagram.id).all()):
+        row = (Flowchart.query.filter_by(flowchart_id=d.flowchart_id, owner_id=deck.owner_id, is_published=True)
+               .filter(Flowchart.deleted_at.is_(None)).first()) if d.flowchart_id else None
+        if row is not None and row.public_slug:
+            figures.append(row)
+    family = {row.flowchart_id: _note_family_ids(g.user_id, row) for row in figures}
+    wanted = sorted({i for ids in family.values() for i in ids})
+    notes = (StudentNote.query.filter(StudentNote.user_id == g.user_id, StudentNote.flowchart_id.in_(wanted))
+             .order_by(StudentNote.created_at.asc(), StudentNote.id.asc()).all()) if wanted else []
+    out = []
+    for row in figures:
+        ids = set(family[row.flowchart_id])
+        for n in notes:
+            if n.flowchart_id in ids:
+                out.append({**_serialize_note(n), "public_slug": row.public_slug})
+    return jsonify({"notes": out}), 200
 
 
 # --- the slides changed: check, re-pull, apply ------------------------------------------------
