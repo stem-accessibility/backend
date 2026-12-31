@@ -690,6 +690,34 @@ class DeckFlowTests(unittest.TestCase):
         self.assertEqual(len(row["json_data"]["nodes"]), 2)
         self.assertTrue(row["has_image"])
 
+    def test_a_read_flowchart_or_chart_with_no_words_gets_alt_text_built_from_what_was_read(self):
+        deck_id, did = self.structure_box("bt", draft=("", ""))
+        self.read_structure(deck_id, did)
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual(r.status_code, 201, r.get_json())
+        alt = self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"]
+        self.assertTrue(alt.startswith("Binary tree: a process. 2 shapes and "), alt)
+        deck_id, did = self.chart_box(draft=("", ""))
+        self.read_chart(deck_id, did)
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        alt = self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"]
+        self.assertIn("Sales by year", alt)
+        self.assertIn("3 rows, 2 columns", alt)
+        # The TA's own words always win.
+        deck_id, did = self.structure_box("flowchart", draft=("", ""))
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "Mine."})
+        self.read_structure(deck_id, did)
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual(self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"], "Mine.")
+
+    def test_a_confirmed_circuit_with_no_alt_text_gets_the_circuits_own_short_description(self):
+        deck_id, diagram_id = self.read_one()
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}", json={"short_alt": ""})
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}/confirm")
+        self.assertEqual(r.status_code, 201, r.get_json())
+        alt = self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"]
+        self.assertTrue(alt.strip(), alt)
+
     def test_a_flowchart_with_no_shapes_found_says_so_and_saves_nothing(self):
         deck_id, did = self.structure_box()
         j = self.read_structure(deck_id, did, graph={"nodes": [], "edges": []})

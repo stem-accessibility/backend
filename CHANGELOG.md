@@ -8,6 +8,11 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 No database change; nothing to migrate.
 
+### Changed
+- Confirming a read circuit, flowchart, tree, binary tree, linked list or chart that has no alt text (the TA wrote none and the
+  model drafted none) now fills it in from what was read, for example "Flowchart: a process. 12 shapes and 14 links." (a circuit uses its own short description)
+  The TA's own words, or the model's draft, always come first.
+
 ### Added
 - `GET /flowcharts` says which lecture deck an image came from (`deck_id`), so "My STEM images" can show the deck as one
   card. A deleted deck gives its images back (no `deck_id`).
