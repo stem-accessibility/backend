@@ -911,6 +911,28 @@ class DeckFlowTests(unittest.TestCase):
         self.assertEqual(slides[0].image_boxes, ())
         self.assertEqual(slides[0].text, "")
 
+    def test_the_image_lists_say_which_deck_an_image_came_from(self):
+        deck_id, diagram_id = self.read_one()
+        fid = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}/confirm").get_json()["flowchart_id"]
+        rows = {r["flowchart_id"]: r for r in self.c.get("/flowcharts").get_json()}
+        self.assertEqual(rows[fid]["deck_id"], deck_id)
+        # A deleted deck gives its images back to the plain list.
+        self.c.delete(f"/lecture-decks/{deck_id}")
+        rows = {r["flowchart_id"]: r for r in self.c.get("/flowcharts").get_json()}
+        self.assertNotIn("deck_id", rows[fid])
+
+    def test_a_public_deck_is_one_item_in_the_public_list(self):
+        deck_id, diagram_id = self.read_one()
+        fid = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}/confirm").get_json()["flowchart_id"]
+        self.assertEqual([x for x in self.c.get("/repo").get_json() if x.get("deck_id") == deck_id], [])  # private
+        slug = self.c.put(f"/lecture-decks/{deck_id}/sharing", json={"sharing": "public"}).get_json()["public_slug"]
+        items = self.c.get("/repo").get_json()
+        decks = [x for x in items if x.get("item_type") == "deck"]
+        self.assertEqual([(x["deck_id"], x["public_slug"], x["images"]) for x in decks], [(deck_id, slug, 1)])
+        self.assertNotIn(fid, [x.get("flowchart_id") for x in items])  # its images are not listed one by one
+        self.c.put(f"/lecture-decks/{deck_id}/sharing", json={"sharing": "link"})
+        self.assertEqual([x for x in self.c.get("/repo").get_json() if x.get("item_type") == "deck"], [])
+
     def test_sharing_the_deck_shares_its_confirmed_diagrams(self):
         deck_id, diagram_id = self.read_one()
         fid = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{diagram_id}/confirm").get_json()["flowchart_id"]
