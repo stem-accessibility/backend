@@ -16,6 +16,7 @@ from flask import Blueprint, g, jsonify, request
 
 from src.auth import require_auth
 from src.db import db
+from src.guest import client_ip, limiter
 from src.jobs import quota
 from src.jobs.retention import purge_quietly
 from src.models import Job
@@ -161,6 +162,23 @@ def preview_circuit():
             previous = r.json_data
     try:
         json_data = circuit_json_for_save(data.get("json_data"), previous, render=False)
+    except _CircuitRejected as e:
+        return circuit_error(e)
+    return jsonify({"json_data": json_data}), 200
+
+
+@circuits_bp.route("/circuits/preview-public", methods=["POST"])
+def preview_circuit_public():
+    """Rebuild accessible circuit views from an uploaded netlist for test-only preview without
+    signing in. Never writes to the database and never creates a permalink."""
+    from src.routes.api import _CircuitRejected, circuit_error, circuit_json_for_save
+
+    if not limiter.allow(f"circuit_preview:{client_ip()}", 30, 60):
+        return _error(429, "Too many circuit previews right now. Please wait a minute and try again.")
+
+    data = request.get_json(silent=True) or {}
+    try:
+        json_data = circuit_json_for_save(data.get("json_data"), previous_json_data=None, render=False)
     except _CircuitRejected as e:
         return circuit_error(e)
     return jsonify({"json_data": json_data}), 200

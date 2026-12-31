@@ -32,10 +32,31 @@ class Flowchart(db.Model):
     # Off by default: sharing a source image is a separate choice from sharing the page.
     image_public = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
+    # Provenance when a student clones a shared STEM image into their own workspace.
+    cloned_from_id = db.Column(db.String(36), nullable=True, index=True)
+    cloned_from_slug = db.Column(db.String(64), nullable=True)
+
     # Soft delete
     deleted_at = db.Column(db.DateTime, nullable=True)
 
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+
+
+class StudentNote(db.Model):
+    """A signed-in student's private note on a shared STEM image, optionally anchored to one element."""
+    __tablename__ = "student_notes"
+    id = db.Column(db.Integer, primary_key=True)
+    note_id = db.Column(db.String(36), unique=True, nullable=False)
+    user_id = db.Column(db.String(64), nullable=False, index=True)
+    flowchart_id = db.Column(db.String(36), nullable=False, index=True)
+    # Optional element anchor (e.g. "node:A", "gate:U1", "row:0"); None means whole diagram.
+    target_key = db.Column(db.String(128), nullable=True)
+    target_label = db.Column(db.String(200), nullable=True)
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = db.Column(
+        db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False
+    )
 
 class StemImage(db.Model):
     """The original uploaded image for a STEM image, kept apart from the rows people list and
