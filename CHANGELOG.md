@@ -44,6 +44,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
 - Guests cannot save charts or described images (they need an account, like circuits).
 
 ### Changed
+- When the built-in chart reader cannot be reached, the person now sees a plain message ("The built-in chart
+  reader is not available right now…") instead of the raw connection error, which names an internal host and
+  port. The detail is written to the server log.
 - Code layout only, no change in behaviour, URLs or the database: the backend package has one folder
   per kind of image and one for slide decks. `figures/` (the kind list, image types, classify-image),
   `circuits/` (circuit code and its routes), `charts/` (chart extraction, validation, routes),

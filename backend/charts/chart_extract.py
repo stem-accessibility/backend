@@ -12,6 +12,7 @@ and the person has agreed to the LLM, the LLM is used instead; if they have not,
 is returned with a warning. Nothing here saves anything: the caller validates the result with
 chart_validation before it is returned or stored.
 """
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 MAX_ROWS = 5000
 MAX_COLS = 100
@@ -169,7 +172,12 @@ def extract_with_unichart(image: bytes, media_type: str = "image/png") -> ChartE
         resp.raise_for_status()
         raw = resp.json().get("table", "")
     except Exception as e:
-        raise ExtractionError(f"the built-in chart reader failed: {str(e)[:200]}")
+        # The detail (a host name, a port, a stack of retries) is for the server log, not for the person.
+        log.warning("built-in chart reader failed: %s", str(e)[:300])
+        raise ExtractionError(
+            "The built-in chart reader is not available right now. Please try again in a few minutes, "
+            "or enter the data as a CSV file instead."
+        )
     header, body = parse_unichart_table(raw)
     columns, rows = _normalise(header, body)
     return ChartExtraction(

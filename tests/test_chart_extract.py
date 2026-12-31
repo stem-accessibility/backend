@@ -336,3 +336,22 @@ class OptionsAndGuestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BuiltInReaderDown(unittest.TestCase):
+    """When the built-in reader cannot be reached, the person gets a plain message, not the exception."""
+
+    def test_the_message_has_no_host_port_or_exception_text(self):
+        import requests
+        boom = requests.exceptions.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=5060): Max retries exceeded with url: /extract")
+        with mock.patch.dict("os.environ", {"UNICHART_URL": "http://127.0.0.1:5060"}), \
+             mock.patch("requests.post", side_effect=boom), \
+             self.assertLogs(ce.log, level="WARNING") as logs:
+            with self.assertRaises(ce.ExtractionError) as cm:
+                ce.extract_with_unichart(b"x")
+        text = str(cm.exception)
+        self.assertIn("not available right now", text)
+        for leak in ("127.0.0.1", "5060", "HTTPConnectionPool", "Max retries"):
+            self.assertNotIn(leak, text)
+        self.assertIn("5060", logs.output[0])  # the detail is kept for the server log
