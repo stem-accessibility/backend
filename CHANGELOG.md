@@ -10,7 +10,8 @@ No database change; nothing to migrate.
 
 ### Added
 - `GET /flowcharts` says which lecture deck an image came from (`deck_id`), so "My STEM images" can show the deck as one
-  card. A deleted deck gives its images back (no `deck_id`).
+  card. A deleted deck gives its images back (no `deck_id`). Each also has `deck_page` (its slide), so the card can show
+  the deck's first image.
 - `GET /repo` lists a deck that is shared publicly once, as `{item_type: "deck", deck_id, title, public_slug,
   published_at, images}`, linking to its student page. Its images are reachable by link only, so they are not listed
   one by one. Clients that only read image rows should skip items with `item_type: "deck"`.

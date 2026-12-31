@@ -238,7 +238,7 @@ def parse_mermaid():
 
 # -------- Flowchart CRUD --------
 def deck_of_images(flowchart_ids):
-    """{flowchart_id: (deck_id, title, public_slug)} for STEM images that came from a lecture deck that still exists.
+    """{flowchart_id: (deck_id, title, public_slug, page)} for STEM images that came from a lecture deck that still exists.
 
     The lists show such images as part of their deck, not one by one. A deleted deck gives its images back."""
     ids = [i for i in flowchart_ids if i]
@@ -250,12 +250,12 @@ def deck_of_images(flowchart_ids):
     for chunk_start in range(0, len(ids), 500):
         chunk = ids[chunk_start:chunk_start + 500]
         q = (
-            db.session.query(LectureDiagram.flowchart_id, LectureDeck.deck_id, LectureDeck.title, LectureDeck.public_slug)
+            db.session.query(LectureDiagram.flowchart_id, LectureDeck.deck_id, LectureDeck.title, LectureDeck.public_slug, LectureDiagram.page)
             .join(LectureDeck, LectureDeck.deck_id == LectureDiagram.deck_id)
             .filter(LectureDiagram.flowchart_id.in_(chunk), LectureDeck.deleted_at.is_(None))
         )
-        for fid, did, title, slug in q.all():
-            found[fid] = (did, title, slug)
+        for fid, did, title, slug, page in q.all():
+            found[fid] = (did, title, slug, page)
     return found
 
 
@@ -275,6 +275,7 @@ def list_flowcharts():
         item = serialize_flowchart(r, include_json=False)
         if r.flowchart_id in decks:
             item["deck_id"] = decks[r.flowchart_id][0]
+            item["deck_page"] = decks[r.flowchart_id][3]  # its slide, so the list can pick the deck's first one
         out.append(item)
     return jsonify(out), 200
 
