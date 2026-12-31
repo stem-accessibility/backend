@@ -340,14 +340,15 @@ class DeckFlowTests(unittest.TestCase):
         r = self.boxes(d["deck_id"], 1, [{"box": [0, 0, 500, 500]}])
         self.assertEqual(r.get_json()["diagrams"][0]["kind"], "circuit")
 
-    def test_charts_cannot_be_read_yet_and_set_aside_boxes_cannot(self):
+    def test_described_kinds_are_not_read_and_set_aside_boxes_cannot(self):
         d, _ = self._found_all_kinds()
         boxes = {x["kind"]: x for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1}
-        for kind in ("chart", "decorative"):
+        for kind in ("photograph", "decorative"):
             r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/process")
             self.assertEqual(r.status_code, 400, kind)
             r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/confirm", json={})
-            self.assertEqual(r.status_code, 400, kind)
+            # A decorative box is never confirmed; a photograph can be, once its alt text is written.
+            self.assertEqual(r.status_code, 400 if kind == "decorative" else 409, kind)
         r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes['circuit']['diagram_id']}/process")
         self.assertEqual(r.status_code, 201, r.get_json())
 
@@ -724,7 +725,7 @@ class DeckFlowTests(unittest.TestCase):
         self.assertTrue(got["json_data"]["nodes"])
         r = self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"json_data": {"nodes": []}})
         self.assertEqual(r.status_code, 400)
-        self.assertIn("flowchart editor", r.get_json()["error"])
+        self.assertIn("in the editor", r.get_json()["error"])
 
     def test_a_flowchart_box_can_also_be_described_with_write_it_for_me(self):
         deck_id, did = self.structure_box()
@@ -732,6 +733,86 @@ class DeckFlowTests(unittest.TestCase):
         with mock.patch("src.figures.describe.describe_image", return_value=words):
             j = self.job(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe"))
         self.assertEqual((j["status"], j["result"]["short_alt"]), ("done", "A flowchart."))
+
+    # --- charts ----------------------------------------------------------------------------------
+
+    def chart_box(self, draft=("A bar chart of sales by year.", "Sales rise each year.")):
+        deck_id, did = self.described_box(kind="chart", what="a bar chart", context="")
+        with self.app.app_context():
+            row = LectureDiagram.query.filter_by(diagram_id=did).first()
+            row.draft_alt, row.draft_summary = draft
+            db.session.commit()
+        return deck_id, did
+
+    def read_chart(self, deck_id, did, extraction=None, **kw):
+        from src.charts.chart_extract import ChartExtraction
+
+        got = extraction or ChartExtraction(columns=["Year", "Sales"], rows=[["2022", 10], ["2023", 14], ["2024", 20]],
+                                            extractor="llm", chart_type="bar", title="Sales by year",
+                                            x_label="Year", y_label="Sales", values_are_estimated=True)
+        with mock.patch("src.charts.chart_extract.extract_chart", return_value=got, **kw) as ask:
+            self.chart_ask = ask
+            return self.job(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/process"))
+
+    def test_a_chart_box_is_read_into_a_table_with_the_ai_model_and_the_drafted_words(self):
+        deck_id, did = self.chart_box()
+        j = self.read_chart(deck_id, did)
+        self.assertEqual(j["status"], "done", j)
+        # Always the AI model, and the deck already said boxes go to it: no per-box agreement is asked for.
+        self.assertEqual((self.chart_ask.call_args.kwargs["allow_llm"], self.chart_ask.call_args.kwargs["mode"]), (True, "llm"))
+        got = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()["result"]
+        self.assertEqual(got["json_data"]["dataset"]["columns"], ["Year", "Sales"])
+        self.assertEqual(len(got["json_data"]["dataset"]["rows"]), 3)
+        self.assertTrue(got["json_data"]["config"])
+        self.assertTrue(got["values_are_estimated"])
+        self.assertEqual((got["title"], got["short_alt"], got["summary"]),
+                         ("Sales by year", "A bar chart of sales by year.", "Sales rise each year."))
+
+    def test_confirming_a_read_chart_saves_a_chart_stem_image(self):
+        deck_id, did = self.chart_box()
+        self.read_chart(deck_id, did)
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual(r.status_code, 201, r.get_json())
+        row = self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()
+        self.assertEqual(row["flowchart_type"], "chart")
+        self.assertEqual(row["json_data"]["dataset"]["rows"][2]["Sales"], 20)
+        self.assertEqual((row["title"], row["short_alt"], row["summary"]),
+                         ("Sales by year", "A bar chart of sales by year.", "Sales rise each year."))
+        self.assertTrue(row["has_image"])
+
+    def test_a_chart_with_nothing_read_says_so_and_cannot_be_confirmed(self):
+        from src.charts.chart_extract import ExtractionError
+
+        deck_id, did = self.chart_box()
+        j = self.read_chart(deck_id, did, side_effect=ExtractionError("The AI model is not set up on this server."))
+        self.assertEqual((j["status"], j["error"]), ("failed", "The AI model is not set up on this server."))
+        from src.charts.chart_extract import ChartExtraction
+
+        j = self.read_chart(deck_id, did, extraction=ChartExtraction(columns=["a", "b"], rows=[], extractor="llm"))
+        self.assertEqual(j["status"], "failed")
+        self.assertIn("No data could be read from this chart", j["error"])
+        got = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()
+        self.assertEqual((got["has_result"], got["attempts_left"]), (False, 0))
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "Words."})
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual((r.status_code, r.get_json()["missing"]), (409, ["data"]))
+
+    def test_a_model_crash_is_not_shown_and_chart_data_is_not_patched_here(self):
+        deck_id, did = self.chart_box()
+        j = self.read_chart(deck_id, did, side_effect=RuntimeError("secret key sk-123"))
+        self.assertEqual(j["status"], "failed")
+        self.assertNotIn("sk-123", json.dumps(j))
+        r = self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"json_data": {"dataset": {}}})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Visualizations", r.get_json()["error"])
+
+    def test_reading_a_chart_again_keeps_the_words_the_ta_wrote(self):
+        deck_id, did = self.chart_box()
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "My words.", "title": "My title"})
+        self.read_chart(deck_id, did)
+        got = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()["result"]
+        self.assertEqual((got["short_alt"], got["title"], got["summary"]), ("My words.", "My title", "Sales rise each year."))
+        self.assertTrue(got["json_data"]["dataset"]["rows"])
 
     # --- the slide's text, drafts, and snapping to the PDF's pictures -------------------------
 
