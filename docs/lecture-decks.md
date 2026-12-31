@@ -16,7 +16,8 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    set aside (`skipped`), so it can be listed and brought back. `PUT .../boxes` takes `kind` and `skipped`
    per box, so the TA can change a box's kind and set boxes aside. Finding again replaces only untouched
    found boxes: boxes the TA drew, moved, retyped or skipped, and boxes already read or reviewed, stay.
-   Only circuit boxes can be read and confirmed so far; the other kinds answer 400 until they are built.
+   Circuits are read (step 4); pictures, tables, equations and other diagrams are described (below); flowcharts,
+   trees, linked lists and charts answer 400 until they are built.
 3. **Fix the boxes.** The TA moves, adds and removes boxes and marks each slide checked
    (`PUT .../slides/<n>/boxes`).
 4. **Read each box.** One job per box crops it and reads the circuit
@@ -30,6 +31,21 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    confirmed diagram with its title, short alt and a link to its `/p/` page.
 
 Only the owner can use the `/lecture-decks` routes. Guests can't make decks.
+
+## Describing figures (illustrations, photographs, tables, equations, other diagrams)
+
+These are not read into structure; they get a title, short alt text and an optional long description.
+
+- `POST .../diagrams/<d>/crop` makes the box's picture now if there is none (no model), so it can be
+  shown beside its words and kept with its STEM image.
+- `POST .../diagrams/<d>/describe` (a job) asks the model for `{short_alt, summary}` for the box's crop. It
+  is given `what` (the finder's few words) and `context` (the slide's own words, quoted as content, not
+  instructions). **Nothing is saved**: the TA reads and edits the words, and `PATCH .../diagrams/<d>` saves
+  them. If the box moved or changed kind meanwhile the answer is dropped. It counts against the deck's hourly
+  allowance (`DECK_AI_CALLS_PER_HOUR`) with finding and reading.
+- `POST .../diagrams/<d>/confirm` makes a **described** STEM image (title, short alt, optional long
+  description, its own copy of the crop) that follows the deck's sharing, as circuits do. 409 and nothing saved
+  when the short alt is missing. Decorative boxes are set aside, never described or confirmed.
 
 ## Tables (migrations 0008 and 0009)
 

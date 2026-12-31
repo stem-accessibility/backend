@@ -13,6 +13,11 @@ database change lists the migration to run **before** deploying (`make migrate`)
   Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
 
 ### Added
+- Lecture decks: pictures, tables, equations and other diagrams on a slide can now be described and confirmed.
+  `POST /lecture-decks/<id>/diagrams/<d>/describe` (job type `describe_lecture_diagram`, counted in the deck's
+  hourly model allowance) answers `{short_alt, summary}` without saving anything; `POST .../crop` makes a box's
+  picture without a model; `.../confirm` makes a `described` STEM image (alt text required, long description
+  optional). `describe_image` takes an optional `context` (the slide's words near the figure). No migration.
 - Lecture decks: finding a slide's figures now makes a draft box for **every** figure that is not decorative,
   with the kind the model named (`kind`), `what` and `context`. Decorative figures get a box that is already set
   aside (`skipped`). `PUT /lecture-decks/<id>/slides/<n>/boxes` accepts `kind` and `skipped` per box (changing the

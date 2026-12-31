@@ -300,6 +300,28 @@ def process_lecture_diagram_job(job: Job, payload: dict):
     complete_job(job, result)
 
 
+def describe_lecture_diagram_job(job: Job, payload: dict):
+    """Write alt text and a long description for one box; the TA reads and edits it before it is kept."""
+    from src.decks.jobs import DeckJobError, describe_diagram
+    from src.models import LectureDiagram
+
+    deck = _lecture_deck(payload)
+    diagram = (LectureDiagram.query.filter_by(deck_id=deck.deck_id, diagram_id=payload.get("diagram_id")).first()
+               if deck else None)
+    if diagram is None:
+        fail_job(job, "The box is gone")
+        return
+    try:
+        result = describe_diagram(deck, diagram)
+    except DeckJobError as e:
+        fail_job(job, str(e))
+        return
+    except Exception:
+        _fail_unexpectedly(job, "The description could not be written. Please try again, or write it yourself.")
+        return
+    complete_job(job, result)
+
+
 def process_job(job: Job):
     payload = json.loads(job.payload or "{}")
 
@@ -307,6 +329,9 @@ def process_job(job: Job):
         process_detect_lecture_slide_job(job, payload)
         return
 
+    if job.type == "describe_lecture_diagram":
+        describe_lecture_diagram_job(job, payload)
+        return
     if job.type == "process_lecture_diagram":
         process_lecture_diagram_job(job, payload)
         return

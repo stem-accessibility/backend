@@ -183,6 +183,41 @@ def process_diagram(deck: LectureDeck, diagram: LectureDiagram) -> dict:
     return {"diagram_id": latest.diagram_id, "title": result["title"]}
 
 
+def crop_bytes(deck: LectureDeck, diagram: LectureDiagram) -> bytes:
+    """The picture inside the box: the kept crop, or made now (and kept) when there is none yet.
+    Does not commit when it only reads. Raises DeckJobError."""
+    store = get_store()
+    if diagram.crop_image_id:
+        got = store.get(diagram.crop_image_id, owner_id=deck.owner_id)
+        if got:
+            return got[0]
+    slide = LectureSlide.query.filter_by(deck_id=deck.deck_id, page=diagram.page).first()
+    if slide is None:
+        raise DeckJobError("The slide for this box is gone.")
+    crop = _png(crop_box(slide_image(slide), json.loads(diagram.box_json)))
+    diagram.crop_image_id = store.put(deck.owner_id, crop, "image/png")
+    db.session.commit()
+    return crop
+
+
+def describe_diagram(deck: LectureDeck, diagram: LectureDiagram) -> dict:
+    """Write alt text and a long description for the figure in one box. Nothing is saved: the TA reads
+    and edits the words first (they are saved with PATCH). If the box was moved or retyped while the
+    model was working, the answer is dropped. Raises DeckJobError."""
+    from src.figures.describe import DescribeError, describe_image
+
+    box_then, kind_then = diagram.box_json, diagram.kind
+    crop = crop_bytes(deck, diagram)
+    try:
+        out = describe_image(crop, "image/png", what=diagram.what, context=diagram.context)
+    except DescribeError as e:
+        raise DeckJobError(str(e)) from e
+    latest = db.session.get(LectureDiagram, diagram.id)
+    if latest is None or latest.box_json != box_then or latest.kind != kind_then:
+        return {"diagram_id": diagram.diagram_id, "dropped": True}
+    return {"diagram_id": diagram.diagram_id, "short_alt": out["short_alt"], "summary": out["summary"]}
+
+
 def mark_failed(diagram_id: str, message: str) -> None:
     """Used by the job runner when something unexpected stops a diagram job."""
     d = LectureDiagram.query.filter_by(diagram_id=diagram_id).first()
@@ -228,7 +263,8 @@ def discard_pending(deck: LectureDeck) -> int:
 
 
 __all__ = [
-    "DeckError", "DeckJobError", "MAX_ATTEMPTS", "add_slides", "detect_slide", "discard_pending",
+    "DeckError", "DeckJobError", "MAX_ATTEMPTS", "add_slides", "crop_bytes", "describe_diagram", "detect_slide",
+    "discard_pending",
     "mark_failed", "mark_slide_failed", "new_diagram", "process_diagram", "purge_deck_images",
     "store_rendered",
 ]

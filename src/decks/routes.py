@@ -19,7 +19,8 @@ from flask import Blueprint, g, jsonify, request
 from src.auth import require_auth
 from src.decks.slides import DeckError, clean_box, suggest_mapping
 from src.db import db
-from src.figures.figure_kinds import FIGURE_KINDS
+from src.figures.figure_kinds import FIGURE_KINDS, stored_type
+from src.figures.image_types import DESCRIBED_TYPE
 from src.image_store import get_store, to_data_url
 from src.decks import jobs as work
 from src.jobs import quota
@@ -46,7 +47,7 @@ STAGES = ("finding", "boxes", "review", "overview")
 
 # Hourly allowances per person, counted from the jobs table (src/jobs/quota.py). Model calls
 # are jobs already; rendering and checking slides run inside the request and add a row of their own.
-DECK_AI_JOB_TYPES = ("detect_lecture_slide", "process_lecture_diagram")
+DECK_AI_JOB_TYPES = ("detect_lecture_slide", "process_lecture_diagram", "describe_lecture_diagram")
 RENDER_JOB_TYPE = "render_lecture_slides"  # a new deck, or a new version pulled for one
 CHECK_JOB_TYPE = "check_lecture_slides"    # a linked deck checked for changes
 
@@ -114,12 +115,30 @@ def _result(d):
         return None
 
 
+def is_described(kind):
+    """A figure that is described (alt text and a long description) rather than read into structure.
+    A decorative one is not: it is set aside instead."""
+    return kind != "decorative" and stored_type(kind) == DESCRIBED_TYPE
+
+
 def _not_readable(d):
-    """Why this box can't be read or confirmed yet, or None. Only circuits are read so far."""
+    """Why this box can't be read by the model, or None. Only circuits are read into structure so far;
+    described kinds are described (see _not_describable)."""
     if d.skipped:
         return "This box is set aside. Bring it back first."
+    if is_described(d.kind):
+        return "This kind of figure is described, not read. Use Write it for me, or write the words yourself."
     if d.kind != "circuit":
         return "Reading this kind of figure is not available yet. Change the box to a circuit, or skip it."
+    return None
+
+
+def _not_describable(d):
+    """Why this box can't be described, or None."""
+    if d.skipped:
+        return "This box is set aside. Bring it back first."
+    if not is_described(d.kind):
+        return "Only pictures, tables, equations and other diagrams are described. Circuits are read."
     return None
 
 
@@ -501,6 +520,44 @@ def process_diagram(deck_id, diagram_id):
     return jsonify({"job_id": job.id, "status": job.status}), 201
 
 
+@lecture_decks_bp.route("/lecture-decks/<deck_id>/diagrams/<diagram_id>/describe", methods=["POST"])
+@require_auth
+def describe_diagram(deck_id, diagram_id):
+    """Write alt text and a long description for the figure in one box (a job). Nothing is saved: the job
+    answers {short_alt, summary} and the TA keeps, edits or ignores them (PATCH saves). Counts against the
+    deck's hourly allowance of model calls."""
+    deck = _deck_or_none(deck_id)
+    d = _diagram_or_none(deck, diagram_id) if deck else None
+    if not d:
+        return _error(404, "Diagram not found")
+    problem = _not_describable(d)
+    if problem:
+        return _error(400, problem)
+    if not circuit_ai_allowed():
+        return _error(429, "You have used the AI model a lot in the last hour. Please wait a while, or write the description yourself.")
+    job = _queue("describe_lecture_diagram", {"deck_id": deck.deck_id, "diagram_id": d.diagram_id})
+    return jsonify({"job_id": job.id, "status": job.status}), 201
+
+
+@lecture_decks_bp.route("/lecture-decks/<deck_id>/diagrams/<diagram_id>/crop", methods=["POST"])
+@require_auth
+def crop_diagram(deck_id, diagram_id):
+    """Make the box's picture now, if there is none (no model is used). A described box needs it to be
+    shown beside its words and to be kept with its STEM image."""
+    deck = _deck_or_none(deck_id)
+    d = _diagram_or_none(deck, diagram_id) if deck else None
+    if not d:
+        return _error(404, "Diagram not found")
+    if d.skipped:
+        return _error(400, "This box is set aside. Bring it back first.")
+    try:
+        work.crop_bytes(deck, d)
+    except work.DeckJobError as e:
+        return _error(400, str(e))
+    slide = _slide_or_none(deck, d.page)
+    return jsonify(serialize_diagram(d, slide.content_hash if slide else None)), 200
+
+
 def _text(data, name, limit):
     v = data[name]
     if v is None:
@@ -577,18 +634,20 @@ def confirm_diagram(deck_id, diagram_id):
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
         return _error(404, "Diagram not found")
-    problem = _not_readable(d)
+    described = is_described(d.kind)
+    problem = _not_describable(d) if described else _not_readable(d)
     if problem:
         return _error(400, problem)
     if d.status == "processing":
         return _error(409, "Wait until the box has been read")
     result = _result(d) or {}
     missing = []
-    if circuit_of(result.get("json_data")) is None:
+    if not described and circuit_of(result.get("json_data")) is None:
         missing.append("circuit")
     if not (result.get("short_alt") or "").strip():
         missing.append("short_alt")
-    if not (result.get("summary") or "").strip():
+    # A described image's long description is optional, as when it is made one picture at a time.
+    if not described and not (result.get("summary") or "").strip():
         missing.append("summary")
     if missing:
         names = {"circuit": "the circuit", "short_alt": "the short alt text", "summary": "the long description"}
@@ -596,20 +655,23 @@ def confirm_diagram(deck_id, diagram_id):
                       missing=missing)
 
     row = _owned_flowchart(d.flowchart_id)
-    try:
-        json_data = circuit_json_for_save(result["json_data"], row.json_data if row else None)
-    except _CircuitRejected as e:
-        return circuit_error(e)
+    if described:
+        json_data = {}
+    else:
+        try:
+            json_data = circuit_json_for_save(result["json_data"], row.json_data if row else None)
+        except _CircuitRejected as e:
+            return circuit_error(e)
 
     created = row is None
     if created:
         row = Flowchart(flowchart_id=str(uuid.uuid4()), owner_id=g.user_id, json_data="{}",
-                        flowchart_type=CIRCUIT_TYPE)
+                        flowchart_type=DESCRIBED_TYPE if described else CIRCUIT_TYPE)
         db.session.add(row)
     row.json_data = json.dumps(json_data)
-    row.title = (result.get("title") or "").strip() or f"{deck.title} - slide {d.page}"
+    row.title = (result.get("title") or "").strip() or (d.what or "").strip() or f"{deck.title} - slide {d.page}"
     row.short_alt = result["short_alt"]
-    row.summary = result["summary"]
+    row.summary = result.get("summary") or ""
     # The STEM image gets its own copy of the crop, so editing or deleting its image never
     # touches the deck's crop.
     if not row.image_id and d.crop_image_id:
