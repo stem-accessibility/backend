@@ -627,7 +627,7 @@ class DeckFlowTests(unittest.TestCase):
         self.assertEqual(self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"], "")
         self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "A heart in section."})
         r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
-        self.assertEqual(r.status_code, 201, r.get_json())
+        self.assertEqual(r.status_code, 200, r.get_json())  # the same STEM image, updated
         fid = r.get_json()["flowchart_id"]
         row = self.c.get(f"/get/{fid}").get_json()
         self.assertEqual(row["flowchart_type"], "described")
