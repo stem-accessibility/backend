@@ -202,7 +202,7 @@ def _child(argv: list[str]) -> None:
     if len(pdf) == 0:
         _fail("The PDF has no pages.")
     if len(pdf) > max_pages:
-        _fail(f"The deck has {len(pdf)} pages; the limit is {max_pages}. Upload the part with the circuits.")
+        _fail(f"The deck has {len(pdf)} pages; the limit is {max_pages}. Upload in parts.")
 
     pages = []
     for i in range(len(pdf)):
