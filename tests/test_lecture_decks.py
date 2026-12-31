@@ -551,6 +551,99 @@ class DeckFlowTests(unittest.TestCase):
         self.assertEqual(r.get_json()["flowchart_id"], fid)
         self.assertEqual(self.c.get(f"/get/{fid}").get_json()["title"], "HA")
 
+    # --- described figures (illustrations, photographs, tables, equations, other diagrams) ----------
+
+    def described_box(self, kind="photograph", what="a heart", context="Figure 3. A section through the heart."):
+        d = self.make_deck()
+        r = self.boxes(d["deck_id"], 1, [{"box": [250, 300, 750, 800], "kind": kind}], confirm=False)
+        did = r.get_json()["diagrams"][0]["diagram_id"]
+        with self.app.app_context():
+            row = LectureDiagram.query.filter_by(diagram_id=did).first()
+            row.what, row.context = what, context
+            db.session.commit()
+        return d["deck_id"], did
+
+    def test_a_described_box_gets_its_picture_without_the_model(self):
+        deck_id, did = self.described_box()
+        self.assertFalse(self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()["has_crop"])
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/crop")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertTrue(r.get_json()["has_crop"])
+        self.assertEqual(self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}/image").status_code, 200)
+
+    def test_describing_a_box_answers_with_words_and_saves_nothing(self):
+        deck_id, did = self.described_box()
+        words = {"short_alt": "A heart in section.", "summary": "The four chambers are labelled."}
+        with mock.patch("src.figures.describe.describe_image", return_value=words) as ask:
+            j = self.job(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe"))
+        self.assertEqual(j["status"], "done", j)
+        self.assertEqual((j["result"]["short_alt"], j["result"]["summary"]), (words["short_alt"], words["summary"]))
+        # The model is told what it is and what the slide says near it, and was shown the box's own picture.
+        self.assertEqual(ask.call_args.kwargs["what"], "a heart")
+        self.assertEqual(ask.call_args.kwargs["context"], "Figure 3. A section through the heart.")
+        self.assertEqual(ask.call_args.args[1], "image/png")
+        got = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()
+        self.assertFalse(got["has_result"])  # nothing kept until the TA saves it
+        self.assertTrue(got["has_crop"])
+
+    def test_describing_fails_in_words_the_ta_can_read(self):
+        from src.figures.describe import DescribeError
+
+        deck_id, did = self.described_box()
+        with mock.patch("src.figures.describe.describe_image", side_effect=DescribeError("The AI model could not describe this picture: no.")):
+            j = self.job(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe"))
+        self.assertEqual(j["status"], "failed")
+        self.assertIn("could not describe this picture", j["error"])
+
+    def test_only_described_kinds_can_be_described_and_set_aside_boxes_cannot(self):
+        deck_id, circuit = self.described_box(kind="circuit")
+        self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{circuit}/describe").status_code, 400)
+        deck_id, aside = self.described_box()
+        d = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{aside}").get_json()
+        self.boxes(deck_id, 1, [{"diagram_id": aside, "box": d["box"], "kind": "photograph", "skipped": True}],
+                   confirm=False)
+        self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{aside}/describe").status_code, 400)
+        self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{aside}/crop").status_code, 400)
+        # Reading is for circuits: a described box is told how it is done instead.
+        deck_id, did = self.described_box()
+        r = self.read(deck_id, did)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Write it for me", r.get_json()["error"])
+
+    def test_describing_uses_the_decks_hourly_allowance(self):
+        deck_id, did = self.described_box()
+        with mock.patch.dict(os.environ, {"DECK_AI_CALLS_PER_HOUR": "1"}), \
+                mock.patch("src.figures.describe.describe_image", return_value={"short_alt": "a", "summary": "b"}):
+            self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe").status_code, 201)
+            self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe").status_code, 429)
+
+    def test_confirming_a_described_box_makes_a_described_stem_image_with_its_picture(self):
+        deck_id, did = self.described_box()
+        self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/crop")
+        # Nothing to confirm until the alt text is written; the long description is optional.
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual((r.status_code, r.get_json()["missing"]), (409, ["short_alt"]))
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "A heart in section."})
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual(r.status_code, 201, r.get_json())
+        fid = r.get_json()["flowchart_id"]
+        row = self.c.get(f"/get/{fid}").get_json()
+        self.assertEqual(row["flowchart_type"], "described")
+        self.assertEqual(row["title"], "a heart")  # the model's words for it, when the TA gave no title
+        self.assertEqual((row["short_alt"], row["summary"]), ("A heart in section.", ""))
+        self.assertTrue(row["has_image"])
+        # With a long description and a title, confirming again updates the same STEM image.
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"title": "Heart", "summary": "Four chambers."})
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual((r.status_code, r.get_json()["flowchart_id"]), (200, fid))
+        row = self.c.get(f"/get/{fid}").get_json()
+        self.assertEqual((row["title"], row["summary"]), ("Heart", "Four chambers."))
+
+    def test_a_decorative_box_is_not_described_or_confirmed(self):
+        deck_id, did = self.described_box(kind="decorative")
+        self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/describe").status_code, 400)
+        self.assertEqual(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm").status_code, 400)
+
     # --- sharing and the student page --------------------------------------------------------
 
     def test_sharing_the_deck_shares_its_confirmed_diagrams(self):
