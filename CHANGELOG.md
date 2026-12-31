@@ -13,6 +13,13 @@ database change lists the migration to run **before** deploying (`make migrate`)
   Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
 
 ### Added
+- Lecture decks: finding a slide's figures now makes a draft box for **every** figure that is not decorative,
+  with the kind the model named (`kind`), `what` and `context`. Decorative figures get a box that is already set
+  aside (`skipped`). `PUT /lecture-decks/<id>/slides/<n>/boxes` accepts `kind` and `skipped` per box (changing the
+  kind starts the box again; skipping keeps what was read). Reading and confirming still work only for circuit
+  boxes; other kinds, and set-aside boxes, answer 400. Deck counts report `skipped` apart from `diagrams`.
+  **Migration 0009 (run `make migrate` before deploying):** `lecture_diagrams` gains `skipped`, `what`,
+  `context`, and `kind` widens to 24 characters.
 - `POST /jobs/describe-image`: writes short alt text (one or two sentences) and a long description (2 to 8
   sentences, Markdown) for one picture, for a `described` STEM image. Needs `allow_llm=true`; saves nothing and
   empties the picture from the job like the other image jobs. Settings: `LLM_MODEL_DESCRIBE`, `DESCRIBE_PER_HOUR`.

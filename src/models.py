@@ -271,8 +271,7 @@ class LectureSlide(db.Model):
 class LectureDiagram(db.Model):
     """A box on a slide around one diagram, and what was read from it.
 
-    `kind` is "circuit" today; the column is there so flowcharts can be added (or merged with #5)
-    later. `box` is [x_min, y_min, x_max, y_max] in 0..1000 slide coordinates. Once confirmed the
+    `kind` is the figure kind (src.figures.figure_kinds): circuit, flowchart, ..., photograph. `box` is [x_min, y_min, x_max, y_max] in 0..1000 slide coordinates. Once confirmed the
     diagram is its own STEM image (`flowchart_id`), with its own copy of the crop, so editing or
     deleting that image never touches the deck.
     """
@@ -281,7 +280,12 @@ class LectureDiagram(db.Model):
     diagram_id = db.Column(db.String(36), unique=True, nullable=False)  # UUID
     deck_id = db.Column(db.String(36), nullable=False, index=True)
     page = db.Column(db.Integer, nullable=False)
-    kind = db.Column(db.String(16), nullable=False, default="circuit")
+    kind = db.Column(db.String(24), nullable=False, default="circuit")
+    # Set aside: decorative when found, or skipped by the TA. A skipped box is kept (it can be brought back)
+    # but is not read, confirmed or shown to students.
+    skipped = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    what = db.Column(db.String(200), nullable=True)  # the model's few words about the figure
+    context = db.Column(db.String(300), nullable=True)  # the slide's own words that explain it
     box_json = db.Column(db.Text, nullable=False)
     origin = db.Column(db.String(16), nullable=False, default="drawn")  # found | drawn
     # draft (box only), processing, done (read), error, confirmed

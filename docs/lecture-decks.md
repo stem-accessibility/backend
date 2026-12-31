@@ -11,8 +11,12 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    `regions` with a `diagram_type` (the list in `src/figures/figure_kinds.py`: circuit, flowchart, tree, bt, ll,
    chart, table, equation, other_diagram, illustration, photograph, decorative) and a `context` (the slide's own title,
    caption or nearby text that explains the figure, kept to describe it later);
-   only circuits get a box so far. Finding again replaces only untouched found boxes: boxes the TA drew
-   or moved, and boxes already read or reviewed, stay.
+   every figure that is not decorative gets a draft box, with the kind the model named (`kind`), a few
+   words about it (`what`) and the slide's words (`context`). A decorative figure gets a box too, already
+   set aside (`skipped`), so it can be listed and brought back. `PUT .../boxes` takes `kind` and `skipped`
+   per box, so the TA can change a box's kind and set boxes aside. Finding again replaces only untouched
+   found boxes: boxes the TA drew, moved, retyped or skipped, and boxes already read or reviewed, stay.
+   Only circuit boxes can be read and confirmed so far; the other kinds answer 400 until they are built.
 3. **Fix the boxes.** The TA moves, adds and removes boxes and marks each slide checked
    (`PUT .../slides/<n>/boxes`).
 4. **Read each box.** One job per box crops it and reads the circuit
@@ -27,13 +31,13 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
 
 Only the owner can use the `/lecture-decks` routes. Guests can't make decks.
 
-## Tables (migration 0008)
+## Tables (migrations 0008 and 0009)
 
 | Table | Holds |
 |---|---|
 | `lecture_decks` | Owner, title, source (`upload` or `link`, the link, a display name), the slide-hash of the last import, where the TA is (`stage`), sharing (`is_published`, `visibility`, `public_slug`), `image_public`, the last source check and any re-pulled version waiting to be applied |
 | `lecture_slides` | One row per slide: page number, its PNG in `stem_images`, size, a content hash and a difference hash, and the finding status |
-| `lecture_diagrams` | One row per box: page, `kind` (`circuit` today), the box in 0 to 1000 slide coordinates, `origin` (found or drawn), status, `reviewed`, `attempts`, the crop in `stem_images`, what was read (`result_json`), and `flowchart_id` once confirmed |
+| `lecture_diagrams` | One row per box: page, `kind` (a figure kind), `skipped`, `what`, `context`, the box in 0 to 1000 slide coordinates, `origin` (found or drawn), status, `reviewed`, `attempts`, the crop in `stem_images`, what was read (`result_json`), and `flowchart_id` once confirmed |
 
 On Supabase the tables get row-level security with no policies, like `stem_images`: only the API
 reads them.

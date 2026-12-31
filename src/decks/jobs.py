@@ -14,6 +14,7 @@ from PIL import Image
 
 from src.decks.slides import DeckError, clean_box, crop_box, deck_hash, iou
 from src.db import db
+from src.figures.figure_kinds import needs_description
 from src.image_store import get_store
 from src.models import LectureDeck, LectureDiagram, LectureSlide
 
@@ -72,10 +73,12 @@ def _png(img: Image.Image) -> bytes:
 
 
 def detect_slide(deck: LectureDeck, slide: LectureSlide) -> dict:
-    """Ask the model where the diagrams are, and add a draft box for each circuit it finds.
+    """Ask the model where the figures are, and add a draft box for each one that is not decorative.
 
-    Boxes the TA drew, moved or reviewed are kept; earlier untouched found boxes are replaced; a
-    found box that overlaps a kept one is not added again. Raises DeckJobError.
+    Every kind of figure gets a box, with the kind the model named (the TA can change it). A decorative
+    figure gets a box too, already set aside, so it can be listed and brought back. Boxes the TA drew,
+    moved, retyped, skipped or reviewed are kept; earlier untouched found boxes are replaced; a found
+    box that overlaps a kept one is not added again. Raises DeckJobError.
     """
     from src.circuits.model import ProviderError, get_provider
     from src.circuits.pipeline import MAX_IMAGE_SIDE
@@ -108,23 +111,31 @@ def detect_slide(deck: LectureDeck, slide: LectureSlide) -> dict:
         else:
             kept.append(json.loads(d.box_json))
     added = 0
+    set_aside = 0
     for r in regions:
-        if r["in_scope"] and all(iou(r["box"], k) < SAME_BOX_IOU for k in kept):
-            db.session.add(new_diagram(deck, slide.page, r["box"], "found"))
+        if all(iou(r["box"], k) < SAME_BOX_IOU for k in kept):
+            d = new_diagram(deck, slide.page, r["box"], "found", kind=r["diagram_type"] or "other_diagram")
+            d.skipped = not needs_description(d.kind)
+            d.what = r["what"] or None
+            d.context = r["context"] or None
+            db.session.add(d)
             kept.append(r["box"])
-            added += 1
+            if d.skipped:
+                set_aside += 1
+            else:
+                added += 1
     slide.status = "found"
     slide.detect_error = None
     slide.detect_json = json.dumps(regions)
     db.session.commit()
-    return {"deck_id": deck.deck_id, "page": slide.page, "found": added, "regions": regions}
+    return {"deck_id": deck.deck_id, "page": slide.page, "found": added, "skipped": set_aside, "regions": regions}
 
 
-def new_diagram(deck: LectureDeck, page: int, box, origin: str) -> LectureDiagram:
+def new_diagram(deck: LectureDeck, page: int, box, origin: str, kind: str = "circuit") -> LectureDiagram:
     import uuid
 
     return LectureDiagram(diagram_id=str(uuid.uuid4()), deck_id=deck.deck_id, page=page,
-                          box_json=json.dumps(clean_box(box)), origin=origin, status="draft", kind="circuit")
+                          box_json=json.dumps(clean_box(box)), origin=origin, status="draft", kind=kind)
 
 
 # --- reading one box -----------------------------------------------------------------------------
