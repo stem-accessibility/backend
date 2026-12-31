@@ -15,7 +15,7 @@ Rules for both:
 - For a table, give the column names, then the rows. For an equation, write it out between dollar signs, for example $a^2 + b^2 = c^2$, and say what it means if the picture says so. For a photograph or micrograph, describe what is visible, and any scale or labels.
 - Put any text in the picture into the description exactly as written.
 - Keep any extra context tightly tied to what is visible. Do not add background that the picture does not show.
-- Do not begin with "This image shows", "Image of", "Picture of" or similar openers, and do not add filler words.
+- Begin with the thing itself, as a noun phrase: for example "A bar chart of…", "A labelled cross-section of the heart…", "A table with three columns…". Never begin either text with a sentence about the picture, such as "The image displays…", "This diagram shows…", "The slide illustrates…", "The figure depicts…", "Image of…". Do not add filler words.
 - Do not guess. If a value or label is not clearly visible, leave it out or say it is not legible. If you are unsure, describe only the elements you can see clearly. Do not invent details.
 - Use plain words. Spell out an abbreviation or symbol the first time if the picture explains it; do not assume the reader has seen any earlier slide or page.
 
@@ -23,8 +23,6 @@ How to write each:
 
 - `short_alt` is plain text: no Markdown, no bullets, no labels such as "Alt text:".
 - `long_description` may use Markdown (a short list or a table where it helps) but should read as direct description, not commentary on the picture.
-
-If the picture is purely decorative (a logo, a border, a headshot or clip art that carries no instructional content), set `decorative` to true and leave both texts empty.
 
 A short note about the kind of figure may be given with the picture. Use it as a hint, and trust the picture if they differ.
 
