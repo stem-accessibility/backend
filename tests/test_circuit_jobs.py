@@ -24,22 +24,22 @@ os.environ["CIRCUITS_RENDER"] = "off"
 # The job runner imports the flowchart image pipeline (Google Vision, YOLO) when it loads. Circuit
 # jobs never use it, so stand in for it where it can't load (no credentials or ML stack here).
 try:
-    import backend.diagrams.pipeline2  # noqa: F401
+    import src.diagrams.pipeline2  # noqa: F401
 except Exception:
-    _stub = types.ModuleType("backend.diagrams.pipeline2")
+    _stub = types.ModuleType("src.diagrams.pipeline2")
 
     def _unavailable(*args, **kwargs):
         raise RuntimeError("The flowchart image pipeline is not available in these tests")
 
     _stub.process_image = _unavailable
-    sys.modules["backend.diagrams.pipeline2"] = _stub
+    sys.modules["src.diagrams.pipeline2"] = _stub
 
 from PIL import Image  # noqa: E402
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.circuits.model import MockProvider, ProviderError  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.models import Flowchart, Job  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.circuits.model import MockProvider, ProviderError  # noqa: E402
+from src.db import db  # noqa: E402
+from src.models import Flowchart, Job  # noqa: E402
 from tests import circuit_fixtures as fx  # noqa: E402
 
 
@@ -176,7 +176,7 @@ class CircuitJobTests(unittest.TestCase):
         self.assertIn("not a readable image", j["error"])
 
     def test_a_huge_bitmap_is_refused(self):
-        with mock.patch("backend.circuits.preprocess.MAX_PIXELS", 1000):
+        with mock.patch("src.circuits.preprocess.MAX_PIXELS", 1000):
             r = self.upload()
         j = self.job(r.get_json()["job_id"])
         self.assertEqual(j["status"], "failed")
@@ -215,12 +215,12 @@ class CircuitJobTests(unittest.TestCase):
             self.assertEqual(self.upload().status_code, 201)
 
     def test_a_failed_read_keeps_no_copy_of_the_image(self):
-        from backend.circuits.pipeline import PipelineError
+        from src.circuits.pipeline import PipelineError
 
-        failures = [mock.patch("backend.circuits.jobs.run_pipeline", side_effect=PipelineError("Could not read it.")),
-                    mock.patch("backend.circuits.jobs.run_pipeline", side_effect=RuntimeError("unexpected"))]
+        failures = [mock.patch("src.circuits.jobs.run_pipeline", side_effect=PipelineError("Could not read it.")),
+                    mock.patch("src.circuits.jobs.run_pipeline", side_effect=RuntimeError("unexpected"))]
         for failure in failures:
-            with self.subTest(failure=failure), failure, mock.patch("backend.jobs.worker.log"):  # quiet
+            with self.subTest(failure=failure), failure, mock.patch("src.jobs.worker.log"):  # quiet
                 job_id = self.upload().get_json()["job_id"]
             self.assertEqual(self.job(job_id)["status"], "failed")
             with self.app.app_context():
@@ -228,8 +228,8 @@ class CircuitJobTests(unittest.TestCase):
 
     def test_an_unexpected_error_is_logged_not_shown(self):
         secret = RuntimeError("connect to postgres://user:pw@db/internal failed")
-        with mock.patch("backend.circuits.jobs.run_pipeline", side_effect=secret), \
-                self.assertLogs("backend.jobs.worker", level="ERROR") as logs:
+        with mock.patch("src.circuits.jobs.run_pipeline", side_effect=secret), \
+                self.assertLogs("src.jobs.worker", level="ERROR") as logs:
             r = self.upload()
         j = self.job(r.get_json()["job_id"])
         self.assertEqual(j["status"], "failed")
@@ -240,7 +240,7 @@ class CircuitJobTests(unittest.TestCase):
 
     def test_change_a_saved_circuit_in_words(self):
         fid = self.save(self.read_circuit())
-        with mock.patch("backend.circuits.jobs.get_provider", return_value=_EditingProvider()):
+        with mock.patch("src.circuits.jobs.get_provider", return_value=_EditingProvider()):
             r = self.c.post(f"/flowcharts/{fid}/circuit/edit", json={"instruction": "add a carry in"})
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
         j = self.job(r.get_json()["job_id"])
@@ -254,8 +254,8 @@ class CircuitJobTests(unittest.TestCase):
 
     def test_an_unexpected_error_while_changing_is_logged_not_shown(self):
         fid = self.save(self.read_circuit())
-        with mock.patch("backend.circuits.jobs.edit_from_prompt", side_effect=KeyError("internal_field")), \
-                self.assertLogs("backend.jobs.worker", level="ERROR"):
+        with mock.patch("src.circuits.jobs.edit_from_prompt", side_effect=KeyError("internal_field")), \
+                self.assertLogs("src.jobs.worker", level="ERROR"):
             r = self.c.post(f"/flowcharts/{fid}/circuit/edit", json={"instruction": "add a carry in"})
         j = self.job(r.get_json()["job_id"])
         self.assertEqual(j["status"], "failed")
@@ -272,7 +272,7 @@ class CircuitJobTests(unittest.TestCase):
                 return super().edit_netlist(system, user_text)
 
         unsaved = fx.make_netlist(["X", "Y"], [("G1", "OR", ["X", "Y"])], [("Z", "G1")]).model_dump(mode="json")
-        with mock.patch("backend.circuits.jobs.get_provider", return_value=Spy()):
+        with mock.patch("src.circuits.jobs.get_provider", return_value=Spy()):
             r = self.c.post(f"/flowcharts/{fid}/circuit/edit", json={"instruction": "x", "netlist": unsaved})
         self.assertEqual(r.status_code, 201)
         self.assertIn('"X"', seen["text"])

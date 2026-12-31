@@ -15,9 +15,9 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.charts.chart_validation import ChartValidationError, clean_chart_json  # noqa: E402
-from backend.guest import validate_payload  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.charts.chart_validation import ChartValidationError, clean_chart_json  # noqa: E402
+from src.guest import validate_payload  # noqa: E402
 
 DATASET = {
     "name": "months.csv",

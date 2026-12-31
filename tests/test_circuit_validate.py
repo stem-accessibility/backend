@@ -1,7 +1,7 @@
 """Circuit netlist validation (ported from the capstone's pytest suite)."""
 
 import unittest
-from backend.circuits.validate import normalize_netlist, validate_netlist
+from src.circuits.validate import normalize_netlist, validate_netlist
 from tests import circuit_fixtures as fx
 from tests.circuit_fixtures import make_netlist
 

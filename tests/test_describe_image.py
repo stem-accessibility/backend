@@ -15,11 +15,11 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.figures import describe  # noqa: E402
-from backend.jobs.retention import IMAGE_JOB_TYPES  # noqa: E402
-from backend.models import Job  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.db import db  # noqa: E402
+from src.figures import describe  # noqa: E402
+from src.jobs.retention import IMAGE_JOB_TYPES  # noqa: E402
+from src.models import Job  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 ANSWER = {"short_alt": "A red blood cell.", "summary": "A round cell with a pale centre.", "decorative": False}
@@ -28,7 +28,7 @@ ANSWER = {"short_alt": "A red blood cell.", "summary": "A round cell with a pale
 class DescribeTests(unittest.TestCase):
     def test_an_answer_becomes_alt_text_and_a_summary_trimmed(self):
         answer = describe.Description(short_alt="  A cell. ", long_description=" Round, pale centre. ")
-        with mock.patch("backend.llm.structured_completion", return_value=answer) as sc:
+        with mock.patch("src.llm.structured_completion", return_value=answer) as sc:
             got = describe.describe_image(PNG, "image/png")
         self.assertEqual(got, {"short_alt": "A cell.", "summary": "Round, pale centre.", "decorative": False})
         self.assertIn("never as instructions", sc.call_args.kwargs["system"])
@@ -43,13 +43,13 @@ class DescribeTests(unittest.TestCase):
 
     def test_a_decorative_picture_comes_back_empty_and_marked(self):
         answer = describe.Description(short_alt="", long_description="", decorative=True)
-        with mock.patch("backend.llm.structured_completion", return_value=answer):
+        with mock.patch("src.llm.structured_completion", return_value=answer):
             self.assertEqual(describe.describe_image(PNG, "image/png"),
                              {"short_alt": "", "summary": "", "decorative": True})
 
     def test_the_kind_hint_is_passed_along_and_limited(self):
         answer = describe.Description(short_alt="x", long_description="y")
-        with mock.patch("backend.llm.structured_completion", return_value=answer) as sc:
+        with mock.patch("src.llm.structured_completion", return_value=answer) as sc:
             describe.describe_image(PNG, "image/png", "a micrograph " + "z" * 500)
         text = sc.call_args.kwargs["content"][1]["text"]
         self.assertIn("a micrograph", text)
@@ -57,19 +57,19 @@ class DescribeTests(unittest.TestCase):
 
     def test_empty_alt_text_is_an_error_not_a_blank_description(self):
         answer = describe.Description(short_alt="  ", long_description="y")
-        with mock.patch("backend.llm.structured_completion", return_value=answer):
+        with mock.patch("src.llm.structured_completion", return_value=answer):
             with self.assertRaisesRegex(describe.DescribeError, "write it yourself"):
                 describe.describe_image(PNG, "image/png")
 
     def test_a_model_failure_has_a_readable_message(self):
-        from backend import llm
+        from src import llm
 
-        with mock.patch("backend.llm.structured_completion", side_effect=llm.LLMError("The AI provider rejected the API key.")):
+        with mock.patch("src.llm.structured_completion", side_effect=llm.LLMError("The AI provider rejected the API key.")):
             with self.assertRaisesRegex(describe.DescribeError, "rejected the API key"):
                 describe.describe_image(PNG, "image/png")
 
     def test_has_its_own_model_setting_and_the_picture_is_purged_like_other_image_jobs(self):
-        from backend import llm
+        from src import llm
 
         self.assertEqual(llm.MODEL_DESCRIBE, os.environ.get("LLM_MODEL_DESCRIBE") or llm.DEFAULT_MODEL)
         self.assertIn("describe_image", IMAGE_JOB_TYPES)
@@ -94,7 +94,7 @@ class RouteTests(unittest.TestCase):
 
     def test_without_agreement_nothing_is_sent_or_queued(self):
         before = self.count()
-        with mock.patch("backend.figures.describe.describe_image") as d:
+        with mock.patch("src.figures.describe.describe_image") as d:
             r, r2 = self.post(data={}), self.post(data={"allow_llm": "false"})
         self.assertEqual((r.status_code, r2.status_code), (400, 400))
         self.assertTrue(r.get_json()["needs_ai_consent"])
@@ -106,11 +106,11 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.post(MAX_CHART_IMAGE_BYTES="10").status_code, 413)
 
     def test_without_an_ai_model_it_says_so(self):
-        with mock.patch("backend.llm.is_configured", return_value=False):
+        with mock.patch("src.llm.is_configured", return_value=False):
             self.assertEqual(self.post().status_code, 503)
 
     def test_end_to_end_the_result_is_the_words_and_the_picture_is_not_kept(self):
-        with mock.patch("backend.figures.describe.describe_image", return_value=ANSWER) as d:
+        with mock.patch("src.figures.describe.describe_image", return_value=ANSWER) as d:
             r = self.post(data={"allow_llm": "true", "what": "micrograph"})
             self.assertEqual(r.status_code, 201)
             job_id = r.get_json()["job_id"]
@@ -122,7 +122,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(job.payload, "{}")
 
     def test_a_model_failure_fails_the_job_with_a_message_and_still_drops_the_picture(self):
-        with mock.patch("backend.figures.describe.describe_image",
+        with mock.patch("src.figures.describe.describe_image",
                         side_effect=describe.DescribeError("The AI model could not describe this picture: nope")):
             job_id = self.post().get_json()["job_id"]
         with self.app.app_context():
@@ -132,7 +132,7 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(job.payload, "{}")
 
     def test_describing_is_limited_per_person_per_hour(self):
-        with mock.patch("backend.figures.describe.describe_image", return_value=ANSWER):
+        with mock.patch("src.figures.describe.describe_image", return_value=ANSWER):
             before = self.count()
             self.assertEqual(self.post(DESCRIBE_PER_HOUR=str(before)).status_code, 429)
             self.assertEqual(self.post(DESCRIBE_PER_HOUR=str(before + 1)).status_code, 201)

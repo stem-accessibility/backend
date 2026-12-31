@@ -6,6 +6,12 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+### Changed
+- The Python package folder `backend/backend/` is now `backend/src/`. No change in behaviour, URLs or the
+  database. Anything that imports it must use `src` instead of `backend`: `gunicorn src.wsgi:app`,
+  `python -m src.app`, `python -m src.jobs.worker`, `FLASK_APP=src.app_factory:create_app`. The
+  Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
+
 ### Added
 - `POST /jobs/describe-image`: writes short alt text (one or two sentences) and a long description (2 to 8
   sentences, Markdown) for one picture, for a `described` STEM image. Needs `allow_llm=true`; saves nothing and

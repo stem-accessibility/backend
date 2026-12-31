@@ -1,14 +1,14 @@
 """Blocks: multiplexers, decoders, adders, flip-flops, registers, counters and shift registers."""
 
 import unittest
-from backend.circuits.circuitikz import generate_circuitikz
-from backend.circuits.ir import build_ir
-from backend.circuits.logic import analyze
-from backend.circuits.pipeline import rerender
-from backend.circuits.tactile import generate_tactile
-from backend.circuits.validate import normalize_netlist, validate_netlist
-from backend.circuits.model import MockProvider
-from backend.circuits.schemas import Gate, Netlist, Output
+from src.circuits.circuitikz import generate_circuitikz
+from src.circuits.ir import build_ir
+from src.circuits.logic import analyze
+from src.circuits.pipeline import rerender
+from src.circuits.tactile import generate_tactile
+from src.circuits.validate import normalize_netlist, validate_netlist
+from src.circuits.model import MockProvider
+from src.circuits.schemas import Gate, Netlist, Output
 
 
 def net(inputs, gates, outputs, title=None):

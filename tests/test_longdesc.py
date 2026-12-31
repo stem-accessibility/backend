@@ -17,10 +17,10 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend import auth as auth_module  # noqa: E402
-from backend.guest import client_ip, limiter  # noqa: E402
-from backend.models import LongDescription  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src import auth as auth_module  # noqa: E402
+from src.guest import client_ip, limiter  # noqa: E402
+from src.models import LongDescription  # noqa: E402
 
 BODY = {"alt_text": "A bar chart of monthly rainfall.", "long_markdown": "# Rainfall\n\nWet in winter.", "title": "Rain"}
 
@@ -83,7 +83,7 @@ class LongDescTests(unittest.TestCase):
 
     def test_server_errors_do_not_leak_internals(self):
         # Force a failure after validation by making the table unavailable for the insert.
-        from backend.db import db
+        from src.db import db
         with self.app.app_context():
             db.session.execute(db.text("alter table long_descriptions rename to ld_tmp"))
             db.session.commit()
@@ -221,7 +221,7 @@ class LongDescAbuseTests(unittest.TestCase):
         for p in patches:
             p.start()
         try:
-            with mock.patch("backend.routes.api.LONGDESC_IMAGES_PER_USER_PER_HOUR", 2):
+            with mock.patch("src.routes.api.LONGDESC_IMAGES_PER_USER_PER_HOUR", 2):
                 codes = [self.post({**BODY, "image_data_url": IMG}, headers={"Authorization": "Bearer f"}).status_code
                          for _ in range(3)]
         finally:
@@ -234,7 +234,7 @@ class LongDescAbuseTests(unittest.TestCase):
         for p in patches:
             p.start()
         try:
-            with mock.patch("backend.routes.api.LONGDESC_MAX_IMAGES_PER_USER", 2):
+            with mock.patch("src.routes.api.LONGDESC_MAX_IMAGES_PER_USER", 2):
                 codes = [self.post({**BODY, "image_data_url": IMG}, headers={"Authorization": "Bearer f"}).status_code
                          for _ in range(3)]
         finally:

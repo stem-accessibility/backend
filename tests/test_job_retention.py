@@ -13,11 +13,11 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend.app_factory import create_app  # noqa: E402
-from backend.db import db  # noqa: E402
-from backend.jobs.retention import EMPTY_PAYLOAD, IMAGE_JOB_TYPES, purge_job_images  # noqa: E402
-from backend.jobs.worker import complete_job, fail_job  # noqa: E402
-from backend.models import Job  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
+from src.db import db  # noqa: E402
+from src.jobs.retention import EMPTY_PAYLOAD, IMAGE_JOB_TYPES, purge_job_images  # noqa: E402
+from src.jobs.worker import complete_job, fail_job  # noqa: E402
+from src.models import Job  # noqa: E402
 
 IMG = "data:image/png;base64," + "A" * 200
 

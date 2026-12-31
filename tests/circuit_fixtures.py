@@ -1,6 +1,6 @@
 """Small circuits shared by the circuit tests."""
 
-from backend.circuits.schemas import Gate, Netlist, Output
+from src.circuits.schemas import Gate, Netlist, Output
 
 
 def make_netlist(inputs, gates, outputs, **kwargs) -> Netlist:

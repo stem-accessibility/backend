@@ -8,7 +8,7 @@ the circuits in a lecture's slides and share them with students
 ([docs/lecture-decks.md](docs/lecture-decks.md)).
 
 Pipeline for an upload: **Google Cloud Vision OCR** (node labels) → **YOLO**
-detection (`backend/diagrams/models/best.pt`, node shapes) → **vision LLM via
+detection (`src/diagrams/models/best.pt`, node shapes) → **vision LLM via
 OpenRouter** (edges) → Mermaid JSON. Summaries and long descriptions are also
 generated through OpenRouter.
 
@@ -68,7 +68,7 @@ RUN_JOBS_INLINE=1
 Start it:
 
 ```bash
-.venv/bin/python -m backend.app          # http://localhost:4999
+.venv/bin/python -m src.app          # http://localhost:4999
 ```
 
 `curl localhost:4999/repo` returns `[]` and `curl localhost:4999/whoami` returns
@@ -112,13 +112,13 @@ Then create the schema and start the server:
 
 ```bash
 make migrate
-.venv/bin/python -m backend.app          # http://localhost:4999
+.venv/bin/python -m src.app          # http://localhost:4999
 ```
 
 `/whoami` returns `401` without a token. The frontend then needs your project's
 `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see its README).
 
-To mimic production: `.venv/bin/gunicorn backend.wsgi:app --bind 127.0.0.1:4999 --workers 1 --threads 8`.
+To mimic production: `.venv/bin/gunicorn src.wsgi:app --bind 127.0.0.1:4999 --workers 1 --threads 8`.
 
 ### Environment variables
 
@@ -163,7 +163,7 @@ macOS, which does not enforce the address-space limit it checks; it runs on Linu
 
 ## Database migrations
 
-Models in `backend/models.py` are the source of truth; Alembic generates and
+Models in `src/models.py` are the source of truth; Alembic generates and
 applies the changes. History is in `migrations/versions/`.
 
 ```bash
@@ -179,7 +179,7 @@ make migration-status                # current revision + drift check
   **Every new backend table needs RLS enabled in its migration**, because
   Supabase exposes the `public` schema over its REST API.
 - A database that already has the schema but no `alembic_version` table:
-  `flask db stamp 0002` (set `FLASK_APP=backend.app_factory:create_app`).
+  `flask db stamp 0002` (set `FLASK_APP=src.app_factory:create_app`).
 - Record user-visible changes in [`CHANGELOG.md`](CHANGELOG.md), including the
   migration IDs a release needs.
 
@@ -193,7 +193,7 @@ make migration-status                # current revision + drift check
 - **Inline mode** (`RUN_JOBS_INLINE=1`): the job runs before the create call
   returns, so the first poll already sees `done`. This is what lets Cloud Run
   scale to zero, because CPU is only available while a request is in flight.
-- **Worker mode**: leave inline off and run `python -m backend.jobs.worker`
+- **Worker mode**: leave inline off and run `python -m src.jobs.worker`
   separately, or set `RUN_WORKER_IN_PROCESS=1` with a single gunicorn process.
 
 ## Deploy to Cloud Run (us-west1, scale to zero)
@@ -283,7 +283,7 @@ See [LICENSE](LICENSE). Copyright (c) 2025 University of Washington.
 Node-shape detection uses [Ultralytics YOLO](https://github.com/ultralytics/ultralytics)
 (`ultralytics` in `requirements.txt`), which is licensed under the
 **GNU Affero General Public License v3.0** (AGPL-3.0), and the bundled model
-weights (`backend/diagrams/models/best.pt`) were trained with it. The AGPL's
+weights (`src/diagrams/models/best.pt`) were trained with it. The AGPL's
 terms, including its network-use provision (section 13), apply to that
 component and to what you build and deploy with it. If you run a modified
 version as a network service, read the [Ultralytics license](https://github.com/ultralytics/ultralytics/blob/main/LICENSE)

@@ -27,8 +27,8 @@ class WorkerImportTests(unittest.TestCase):
         check = textwrap.dedent(
             """
             import sys
-            import backend.jobs.worker
-            loaded = [m for m in ("backend.diagrams.pipeline2", "torch", "ultralytics", "google.cloud.vision")
+            import src.jobs.worker
+            loaded = [m for m in ("src.diagrams.pipeline2", "torch", "ultralytics", "google.cloud.vision")
                       if m in sys.modules]
             print(",".join(loaded))
             """
@@ -45,12 +45,12 @@ class WorkerImportTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "", "imported at module load: " + result.stdout.strip())
 
     def test_process_image_loads_the_pipeline_when_called(self):
-        import backend.jobs.worker as worker
+        import src.jobs.worker as worker
 
         calls = []
-        fake = types.ModuleType("backend.diagrams.pipeline2")
+        fake = types.ModuleType("src.diagrams.pipeline2")
         fake.process_image = lambda path, base_name=None: calls.append((path, base_name)) or {"nodes": [], "edges": []}
-        with mock.patch.dict(sys.modules, {"backend.diagrams.pipeline2": fake}):
+        with mock.patch.dict(sys.modules, {"src.diagrams.pipeline2": fake}):
             self.assertEqual(worker.process_image("/tmp/x.png", base_name="uploaded"), {"nodes": [], "edges": []})
         self.assertEqual(calls, [("/tmp/x.png", "uploaded")])
 

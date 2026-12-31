@@ -13,8 +13,8 @@ os.environ["AUTO_CREATE_TABLES"] = "1"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/guest.sqlite"
 os.environ.pop("K_SERVICE", None)
 
-from backend import guest as guest_mod  # noqa: E402
-from backend.app_factory import create_app  # noqa: E402
+from src import guest as guest_mod  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
 
 TOKEN_A = "a" * 40
 TOKEN_B = "b" * 40

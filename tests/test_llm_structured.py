@@ -9,7 +9,7 @@ from unittest import mock
 
 from pydantic import BaseModel
 
-from backend import llm
+from src import llm
 
 
 class Answer(BaseModel):

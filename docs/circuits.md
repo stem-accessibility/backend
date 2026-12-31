@@ -69,7 +69,7 @@ Circuits default to **Claude Haiku 5.5 through OpenRouter** (`anthropic/claude-h
 is the model we tested the most with these prompts, not a requirement. Set `LLM_MODEL_CIRCUIT` to
 any OpenRouter model that accepts images and structured outputs.
 
-- Calls go through `backend/llm.py`'s `structured_completion()` and need
+- Calls go through `src/llm.py`'s `structured_completion()` and need
   `ACCESSFLOW_OPENROUTER_API_KEY`. Without it, circuits report that no AI model is configured.
 - `CIRCUIT_EXTRACT_EFFORT` (`medium`) and `CIRCUIT_DESCRIBE_EFFORT` (`low`) set the reasoning effort
   sent to OpenRouter. `CIRCUIT_EXTRACTION_RETRIES` (1) re-asks once when the netlist fails validation.
@@ -92,7 +92,7 @@ The Docker image installs Tectonic, so Cloud Run instances can render previews. 
   stops if they differ. To upgrade, download the new release's `x86_64-unknown-linux-musl` tarball,
   run `shasum -a 256` on it, and update both values.
 - Sets `TECTONIC_CACHE_DIR=/opt/tectonic-cache`.
-- After `COPY . .`, runs `python -m backend.circuits.render`, which compiles a sample with every kind
+- After `COPY . .`, runs `python -m src.circuits.render`, which compiles a sample with every kind
   of part. That fills the package cache, so a running instance never downloads TeX packages, and it
   fails the build if nothing can be rendered.
 
@@ -107,7 +107,7 @@ drawn on a slide). It can't change circuits in words. It is refused when `K_SERV
 `AUTH_MODE=dev`.
 
 Add `CIRCUITS_MOCK=1` to the contributor `.env` from the README (Option A), start the app with
-`.venv/bin/python -m backend.app`, and the circuit path on /create works with no key. Tests:
+`.venv/bin/python -m src.app`, and the circuit path on /create works with no key. Tests:
 
 ```bash
 .venv/bin/python -m unittest tests.test_circuit_jobs tests.test_circuit_type -v

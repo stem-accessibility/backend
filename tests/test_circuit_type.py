@@ -15,8 +15,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/circuit_type.sqlite"
 os.environ.pop("K_SERVICE", None)
 os.environ["CIRCUITS_RENDER"] = "off"  # no TeX engine in tests
 
-from backend import guest as guest_mod  # noqa: E402
-from backend.app_factory import create_app  # noqa: E402
+from src import guest as guest_mod  # noqa: E402
+from src.app_factory import create_app  # noqa: E402
 from tests import circuit_fixtures as fx  # noqa: E402
 
 
