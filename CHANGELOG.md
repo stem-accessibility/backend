@@ -6,6 +6,15 @@ database change lists the migration to run **before** deploying (`make migrate`)
 
 ## [Unreleased]
 
+No database change; nothing to migrate.
+
+### Added
+- `GET /flowcharts` says which lecture deck an image came from (`deck_id`), so "My STEM images" can show the deck as one
+  card. A deleted deck gives its images back (no `deck_id`).
+- `GET /repo` lists a deck that is shared publicly once, as `{item_type: "deck", deck_id, title, public_slug,
+  published_at, images}`, linking to its student page. Its images are reachable by link only, so they are not listed
+  one by one. Clients that only read image rows should skip items with `item_type: "deck"`.
+
 ### Changed
 - The Python package folder `backend/backend/` is now `backend/src/`. No change in behaviour, URLs or the
   database. Anything that imports it must use `src` instead of `backend`: `gunicorn src.wsgi:app`,
