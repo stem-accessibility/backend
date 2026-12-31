@@ -40,7 +40,7 @@ from src.app_factory import create_app  # noqa: E402
 from src.decks import slides as slides_mod  # noqa: E402
 from src.decks.slides import DeckError, check_url, download_url, fetch_link, suggest_mapping  # noqa: E402
 from src.db import db  # noqa: E402
-from src.models import Flowchart, Job, LectureDeck, StemImage  # noqa: E402
+from src.models import Flowchart, Job, LectureDeck, LectureDiagram, StemImage  # noqa: E402
 
 
 def slide(kind: int) -> Image.Image:
@@ -237,7 +237,7 @@ class DeckFlowTests(unittest.TestCase):
         boxes = [x["box"] for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1]
         self.assertIn([0, 900, 100, 1000], boxes)
 
-    def test_every_kind_of_figure_is_listed_but_only_circuits_become_boxes(self):
+    def _found_all_kinds(self):
         from src.decks.schemas import DetectedRegion, SlideDetection
 
         def region(box, kind, **kw):
@@ -250,6 +250,7 @@ class DeckFlowTests(unittest.TestCase):
             region([100, 500, 400, 900], "a bar chart", diagram_type="chart", in_scope=False),
             region([500, 500, 900, 900], "a photo", diagram_type="photograph", in_scope=False,
                    context="  Figure 3. A section through the heart.  "),
+            region([0, 0, 90, 90], "the university logo", diagram_type="decorative", in_scope=False),
         ])
         provider = mock.Mock()
         provider.detect_circuits.return_value = found
@@ -257,14 +258,98 @@ class DeckFlowTests(unittest.TestCase):
         with mock.patch("src.circuits.model.get_provider", return_value=provider):
             j = self.detect(d["deck_id"])
         self.assertEqual(j["status"], "done", j)
-        self.assertEqual(j["result"]["found"], 1)
+        self.provider = provider
+        return d, j
+
+    def test_every_kind_of_figure_gets_a_box_and_decorative_ones_are_set_aside(self):
+        d, j = self._found_all_kinds()
+        self.assertEqual(j["result"]["found"], 4)
+        self.assertEqual(j["result"]["skipped"], 1)
         deck = self.deck(d["deck_id"])
-        self.assertEqual([x["box"] for x in deck["diagrams"] if x["page"] == 1], [[100, 100, 400, 400]])
+        boxes = [x for x in deck["diagrams"] if x["page"] == 1]
+        self.assertEqual([(x["kind"], x["skipped"]) for x in boxes],
+                         [("circuit", False), ("flowchart", False), ("chart", False), ("photograph", False),
+                          ("decorative", True)])
+        self.assertEqual(boxes[0]["box"], [100, 100, 400, 400])
+        # What the model said and the slide's own words are kept with the box, trimmed.
+        self.assertEqual(boxes[3]["what"], "a photo")
+        self.assertEqual(boxes[3]["context"], "Figure 3. A section through the heart.")
+        # Set-aside boxes are counted apart from the ones to do.
+        self.assertEqual((deck["counts"]["diagrams"], deck["counts"]["skipped"]), (4, 1))
         self.assertEqual([r["diagram_type"] for r in deck["slides"][0]["regions"]],
-                         ["circuit", "flowchart", "chart", "photograph"])
-        # The slide's own words about a figure are kept with it, trimmed, for describing it later.
-        self.assertEqual([r["context"] for r in deck["slides"][0]["regions"]],
-                         ["", "", "", "Figure 3. A section through the heart."])
+                         ["circuit", "flowchart", "chart", "photograph", "decorative"])
+
+    def test_the_type_of_a_box_can_change_and_a_box_can_be_set_aside_and_brought_back(self):
+        d, _ = self._found_all_kinds()
+        deck = self.deck(d["deck_id"])
+        boxes = {x["kind"]: x for x in deck["diagrams"] if x["page"] == 1}
+
+        def send(*changes):
+            payload = []
+            for x in [y for y in self.deck(d["deck_id"])["diagrams"] if y["page"] == 1]:
+                row = {"diagram_id": x["diagram_id"], "box": x["box"], "kind": x["kind"], "skipped": x["skipped"]}
+                for who, over in changes:
+                    if x["diagram_id"] == who:
+                        row.update(over)
+                payload.append(row)
+            return self.boxes(d["deck_id"], 1, payload, confirm=False)
+
+        # Bring back the decorative logo, as a described image.
+        logo = boxes["decorative"]["diagram_id"]
+        r = send((logo, {"skipped": False, "kind": "illustration"}))
+        self.assertEqual(r.status_code, 200, r.get_json())
+        now = {x["diagram_id"]: x for x in r.get_json()["diagrams"]}
+        self.assertEqual((now[logo]["kind"], now[logo]["skipped"]), ("illustration", False))
+        # Finding again must not undo the person's choice, nor touch the other found boxes' kinds.
+        with mock.patch("src.circuits.model.get_provider", return_value=self.provider):
+            self.detect(d["deck_id"])
+        after = {x["diagram_id"]: x for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1}
+        self.assertEqual((after[logo]["kind"], after[logo]["skipped"]), ("illustration", False))
+        # Skip the photo, then bring it back: nothing about it is lost.
+        # (Finding again replaced the untouched found boxes, so look the photo up again.)
+        photo = [x["diagram_id"] for x in self.deck(d["deck_id"])["diagrams"] if x["kind"] == "photograph"][0]
+        r = send((photo, {"skipped": True}))
+        self.assertTrue({x["diagram_id"]: x for x in r.get_json()["diagrams"]}[photo]["skipped"])
+
+    def test_changing_the_type_starts_the_box_again_but_skipping_does_not(self):
+        d = self.make_deck()
+        self.detect(d["deck_id"])
+        box = [x for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1][0]
+        did = box["diagram_id"]
+        with self.app.app_context():
+            row = LectureDiagram.query.filter_by(diagram_id=did).first()
+            row.result_json = json.dumps({"title": "x", "short_alt": "a", "summary": "s"})
+            row.status = "done"
+            row.attempts = 1
+            db.session.commit()
+        keep = {"diagram_id": did, "box": box["box"], "kind": "circuit"}
+        r = self.boxes(d["deck_id"], 1, [{**keep, "skipped": True}], confirm=False)
+        self.assertTrue(r.get_json()["diagrams"][0]["has_result"])  # set aside, not discarded
+        r = self.boxes(d["deck_id"], 1, [{**keep, "skipped": False, "kind": "flowchart"}], confirm=False)
+        got = r.get_json()["diagrams"][0]
+        self.assertEqual((got["kind"], got["has_result"], got["status"], got["attempts"]),
+                         ("flowchart", False, "draft", 0))
+
+    def test_box_kind_and_skipped_are_checked(self):
+        d = self.make_deck()
+        self.assertEqual(self.boxes(d["deck_id"], 1, [{"box": [0, 0, 500, 500], "kind": "unicorn"}]).status_code, 400)
+        self.assertEqual(self.boxes(d["deck_id"], 1, [{"box": [0, 0, 500, 500], "skipped": "yes"}]).status_code, 400)
+        r = self.boxes(d["deck_id"], 1, [{"box": [0, 0, 500, 500], "kind": "chart"}])
+        self.assertEqual(r.get_json()["diagrams"][0]["kind"], "chart")
+        # A box drawn without a kind is a circuit, as before.
+        r = self.boxes(d["deck_id"], 1, [{"box": [0, 0, 500, 500]}])
+        self.assertEqual(r.get_json()["diagrams"][0]["kind"], "circuit")
+
+    def test_only_circuits_can_be_read_so_far_and_set_aside_boxes_cannot(self):
+        d, _ = self._found_all_kinds()
+        boxes = {x["kind"]: x for x in self.deck(d["deck_id"])["diagrams"] if x["page"] == 1}
+        for kind in ("flowchart", "decorative"):
+            r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/process")
+            self.assertEqual(r.status_code, 400, kind)
+            r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/confirm", json={})
+            self.assertEqual(r.status_code, 400, kind)
+        r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes['circuit']['diagram_id']}/process")
+        self.assertEqual(r.status_code, 201, r.get_json())
 
     def test_the_figure_type_and_in_scope_never_disagree(self):
         from src.decks.schemas import DetectedRegion

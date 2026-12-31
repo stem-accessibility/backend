@@ -19,6 +19,7 @@ from flask import Blueprint, g, jsonify, request
 from src.auth import require_auth
 from src.decks.slides import DeckError, clean_box, suggest_mapping
 from src.db import db
+from src.figures.figure_kinds import FIGURE_KINDS
 from src.image_store import get_store, to_data_url
 from src.decks import jobs as work
 from src.jobs import quota
@@ -113,12 +114,24 @@ def _result(d):
         return None
 
 
+def _not_readable(d):
+    """Why this box can't be read or confirmed yet, or None. Only circuits are read so far."""
+    if d.skipped:
+        return "This box is set aside. Bring it back first."
+    if d.kind != "circuit":
+        return "Reading this kind of figure is not available yet. Change the box to a circuit, or skip it."
+    return None
+
+
 def serialize_diagram(d, slide_hash=None, full=False):
     result = _result(d)
     out = {
         "diagram_id": d.diagram_id,
         "page": d.page,
         "kind": d.kind,
+        "skipped": bool(d.skipped),
+        "what": d.what,
+        "context": d.context,
         "box": json.loads(d.box_json),
         "origin": d.origin,
         "status": d.status,
@@ -159,7 +172,8 @@ def serialize_deck(deck, detail=False):
         "updated_at": _iso(deck.updated_at),
         "counts": {
             "slides": len(slides),
-            "diagrams": len(diagrams),
+            "diagrams": sum(1 for d in diagrams if not d.skipped),
+            "skipped": sum(1 for d in diagrams if d.skipped),
             "read": sum(1 for d in diagrams if d.result_json),
             "confirmed": sum(1 for d in diagrams if d.status == "confirmed"),
         },
@@ -364,8 +378,9 @@ def detect_slide(deck_id, page):
 def save_boxes(deck_id, page):
     """Replace the boxes on one slide: {boxes: [{diagram_id?, box}], confirm?}.
 
-    A box with a known diagram_id that moved is read again from scratch (what was read from the old
-    box is dropped). Boxes left out are removed; a removed box's confirmed STEM image is kept.
+    Each box may also carry `kind` (a figure kind) and `skipped`. A box with a known diagram_id that moved
+    or changed kind is read again from scratch (what was read from the old box is dropped); skipping or
+    bringing back a box keeps what was read. Boxes left out are removed; a removed box's confirmed STEM image is kept.
     confirm=true marks the slide's boxes as checked by the TA.
     """
     deck = _deck_or_none(deck_id)
@@ -387,13 +402,27 @@ def save_boxes(deck_id, page):
             if not isinstance(b, dict):
                 raise ValueError("Each box is an object with a box field.")
             box = clean_box(b.get("box"))
+            kind = b.get("kind")
+            if kind is not None and kind not in FIGURE_KINDS:
+                raise ValueError("kind must be one of: " + ", ".join(FIGURE_KINDS) + ".")
+            skipped = b.get("skipped")
+            if skipped is not None and not isinstance(skipped, bool):
+                raise ValueError("skipped must be true or false.")
             d = existing.get(b.get("diagram_id") or "")
             if d is None:
-                db.session.add(work.new_diagram(deck, page, box, "drawn"))
+                fresh = work.new_diagram(deck, page, box, "drawn", kind=kind or "circuit")
+                fresh.skipped = bool(skipped)
+                db.session.add(fresh)
                 continue
             keep.add(d.diagram_id)
             old = json.loads(d.box_json)
-            if any(abs(a - v) > 2 for a, v in zip(box, old)):
+            retyped = kind is not None and kind != d.kind
+            if skipped is not None and skipped != bool(d.skipped):
+                d.skipped = skipped
+                d.origin = "drawn"  # the person's choice: finding again must not undo it
+            if retyped or any(abs(a - v) > 2 for a, v in zip(box, old)):
+                if retyped:
+                    d.kind = kind
                 d.box_json = json.dumps(box)
                 # A box the person moved is theirs now. Finding circuits again replaces only untouched
                 # found boxes, so it must not look untouched.
@@ -454,6 +483,9 @@ def process_diagram(deck_id, diagram_id):
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
         return _error(404, "Diagram not found")
+    problem = _not_readable(d)
+    if problem:
+        return _error(400, problem)
     if d.status == "processing" and _recent(d.updated_at):
         return _error(409, "This box is already being read")
     if d.attempts >= work.MAX_ATTEMPTS:
@@ -545,6 +577,9 @@ def confirm_diagram(deck_id, diagram_id):
     d = _diagram_or_none(deck, diagram_id) if deck else None
     if not d:
         return _error(404, "Diagram not found")
+    problem = _not_readable(d)
+    if problem:
+        return _error(400, problem)
     if d.status == "processing":
         return _error(409, "Wait until the box has been read")
     result = _result(d) or {}
