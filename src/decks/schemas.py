@@ -48,6 +48,19 @@ class DetectedRegion(BaseModel):
         "slide gives none. Only text that is on the slide; never invent any.",
     )
 
+    short_alt: str = Field(
+        default="",
+        description="Alt text for this figure (one or two sentences), written the way the describing instructions "
+        "say, using the whole slide for context. Leave empty for a circuit, a decorative picture or anything you "
+        "cannot make out.",
+        max_length=600,
+    )
+    long_description: str = Field(
+        default="",
+        description="A long description (2 to 8 sentences, Markdown) written the same way. Empty when short_alt is.",
+        max_length=6000,
+    )
+
     @model_validator(mode="after")
     def _agree(self):
         """diagram_type decides; without it, in_scope does. A circuit is in scope and nothing else is."""

@@ -128,7 +128,7 @@ def _not_readable(d):
         return "This box is set aside. Bring it back first."
     if is_described(d.kind):
         return "This kind of figure is described, not read. Use Write it for me, or write the words yourself."
-    if d.kind != "circuit":
+    if d.kind != "circuit" and d.kind not in work.STRUCTURE_KINDS:
         return "Reading this kind of figure is not available yet. Change the box to a circuit, or skip it."
     return None
 
@@ -137,7 +137,7 @@ def _not_describable(d):
     """Why this box can't be described, or None."""
     if d.skipped:
         return "This box is set aside. Bring it back first."
-    if not is_described(d.kind):
+    if not (is_described(d.kind) or d.kind in work.STRUCTURE_KINDS):
         return "Only pictures, tables, equations and other diagrams are described. Circuits are read."
     return None
 
@@ -151,6 +151,9 @@ def serialize_diagram(d, slide_hash=None, full=False):
         "skipped": bool(d.skipped),
         "what": d.what,
         "context": d.context,
+        # Words the model drafted while it looked at the whole slide: a starting point, not saved words.
+        "draft_short_alt": d.draft_alt,
+        "draft_summary": d.draft_summary,
         "box": json.loads(d.box_json),
         "origin": d.origin,
         "status": d.status,
@@ -594,6 +597,9 @@ def update_diagram(deck_id, diagram_id):
                 changed = True
     except ValueError as e:
         return _error(400, str(e))
+    if "json_data" in data and d.kind in work.STRUCTURE_KINDS:
+        return _error(400, "The shapes and links of this kind of figure are read from the box. Confirm it, then "
+                           "correct them in the flowchart editor.")
     if "json_data" in data:
         try:
             result["json_data"] = circuit_json_for_save(data["json_data"], (result or {}).get("json_data"),
@@ -635,6 +641,7 @@ def confirm_diagram(deck_id, diagram_id):
     if not d:
         return _error(404, "Diagram not found")
     described = is_described(d.kind)
+    structured = d.kind in work.STRUCTURE_KINDS
     problem = _not_describable(d) if described else _not_readable(d)
     if problem:
         return _error(400, problem)
@@ -642,21 +649,27 @@ def confirm_diagram(deck_id, diagram_id):
         return _error(409, "Wait until the box has been read")
     result = _result(d) or {}
     missing = []
-    if not described and circuit_of(result.get("json_data")) is None:
+    if structured:
+        data = result.get("json_data")
+        if not (isinstance(data, dict) and data.get("nodes")):
+            missing.append("diagram")
+    elif not described and circuit_of(result.get("json_data")) is None:
         missing.append("circuit")
     if not (result.get("short_alt") or "").strip():
         missing.append("short_alt")
     # A described image's long description is optional, as when it is made one picture at a time.
-    if not described and not (result.get("summary") or "").strip():
+    if not (described or structured) and not (result.get("summary") or "").strip():
         missing.append("summary")
     if missing:
-        names = {"circuit": "the circuit", "short_alt": "the short alt text", "summary": "the long description"}
+        names = {"circuit": "the circuit", "diagram": "the shapes and links (read the box first)", "short_alt": "the short alt text", "summary": "the long description"}
         return _error(409, "This diagram can't be saved yet. Missing: " + ", ".join(names[m] for m in missing) + ".",
                       missing=missing)
 
     row = _owned_flowchart(d.flowchart_id)
     if described:
         json_data = {}
+    elif structured:
+        json_data = result["json_data"]
     else:
         try:
             json_data = circuit_json_for_save(result["json_data"], row.json_data if row else None)
@@ -666,7 +679,7 @@ def confirm_diagram(deck_id, diagram_id):
     created = row is None
     if created:
         row = Flowchart(flowchart_id=str(uuid.uuid4()), owner_id=g.user_id, json_data="{}",
-                        flowchart_type=DESCRIBED_TYPE if described else CIRCUIT_TYPE)
+                        flowchart_type=stored_type(d.kind) if (described or structured) else CIRCUIT_TYPE)
         db.session.add(row)
     row.json_data = json.dumps(json_data)
     row.title = (result.get("title") or "").strip() or (d.what or "").strip() or f"{deck.title} - slide {d.page}"
@@ -910,6 +923,7 @@ def apply_resync(deck_id):
         db.session.add(LectureSlide(
             deck_id=deck.deck_id, page=page, image_id=s["image_id"], width=s["width"], height=s["height"],
             content_hash=s["hash"], dhash=s["dhash"], status=status,
+            **work.slide_extras(s),
         ))
     deck.source_hash = work.deck_hash([s["hash"] for s in pending["slides"]])
     if pending.get("source_name"):

@@ -14,7 +14,7 @@ Two deck systems exist, and only one works on production.
 | Frontend | `SlideDeckUploadPage`, `SlideDeckResultsPage` in `main`, calling a backend that is not there | `LectureDecksPage`, `LectureDeckPage`, `PublicDeckPage`, `DeckBoxEditor` |
 | Finds | every whole figure (diagram, flowchart, chart, illustration, infographic) with a free-text `kind` | logic circuits only (`detect.md` lists the rest as out of scope) |
 | Reads | the existing flowchart pipeline (`process_image`: Cloud Vision OCR, detection, edges) | the circuit reader (`circuits/`) |
-| Input | PDF, 20 pages / 20 MB | PDF or a Google Slides/Drive/Dropbox link; re-sync when the deck changes |
+| Input | PDF, 100 pages / 20 MB | PDF or a Google Slides/Drive/Dropbox link; re-sync when the deck changes |
 | Safety | PDF opened in the web/worker process; whole PDF stored in the database until detection succeeds; no quotas | PDF rendered in a child process with address-space/CPU/file limits; PDF never stored; hourly quotas; link checks |
 | Model | Gemini directly (`GEMINI_API_KEY`) | OpenRouter, zero data retention guardrail |
 | Jobs | one job for the whole deck, one worker, page must stay open | one small job per slide or box, fits one Cloud Run request |

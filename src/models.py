@@ -266,6 +266,8 @@ class LectureSlide(db.Model):
     status = db.Column(db.String(16), nullable=False, default="new")
     detect_error = db.Column(db.Text, nullable=True)
     detect_json = db.Column(db.Text, nullable=True)  # everything the model saw, in scope or not
+    text = db.Column(db.Text, nullable=True)  # the PDF's own text layer for this slide (context for the model)
+    image_boxes_json = db.Column(db.Text, nullable=True)  # exact edges of embedded pictures, 0..1000 [x0,y0,x1,y1]
 
 
 class LectureDiagram(db.Model):
@@ -286,6 +288,8 @@ class LectureDiagram(db.Model):
     skipped = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     what = db.Column(db.String(200), nullable=True)  # the model's few words about the figure
     context = db.Column(db.String(300), nullable=True)  # the slide's own words that explain it
+    draft_alt = db.Column(db.Text, nullable=True)  # alt text the model drafted while finding it (not saved words)
+    draft_summary = db.Column(db.Text, nullable=True)  # the long description it drafted
     box_json = db.Column(db.Text, nullable=False)
     origin = db.Column(db.String(16), nullable=False, default="drawn")  # found | drawn
     # draft (box only), processing, done (read), error, confirmed

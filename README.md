@@ -144,8 +144,8 @@ To mimic production: `.venv/bin/gunicorn src.wsgi:app --bind 127.0.0.1:4999 --wo
 | `CIRCUITS_MOCK` | `1` = offline circuit model that always reads a half adder (local development and tests only; refused on Cloud Run) |
 | `CIRCUITS_RENDER`, `TEX_ENGINE` | `CIRCUITS_RENDER=off` skips the LaTeX preview; `TEX_ENGINE` picks `tectonic`, `pdflatex` or `lualatex` (default: the first one installed) |
 | `MAX_CIRCUIT_IMAGE_BYTES`, `CIRCUIT_JOBS_PER_HOUR` | Circuit upload size (default 10 MB) and reads or changes per person per hour (default 30) |
-| `DECK_MAX_PAGES`, `DECK_MAX_BYTES` | Lecture deck limits: pages (default 20) and PDF size (default 20 MB) |
-| `DECK_RENDER_MEMORY_MB`, `DECK_RENDER_TIMEOUT_S` | Memory (default 1024) and time (default 90) allowed to the process that renders a deck |
+| `DECK_MAX_PAGES`, `DECK_MAX_BYTES` | Lecture deck limits: pages (default 100) and PDF size (default 20 MB) |
+| `DECK_RENDER_MEMORY_MB`, `DECK_RENDER_TIMEOUT_S` | Memory (default 1024) and time (default 180) allowed to the process that renders a deck |
 | `DECK_AI_CALLS_PER_HOUR`, `DECK_CREATES_PER_HOUR` | Model calls (default 120) and decks added or re-pulled (default 20) per person per hour. Other deck settings are in [docs/lecture-decks.md](docs/lecture-decks.md). |
 
 `.env` and `*google-key.json` are git-ignored. Never commit credentials.

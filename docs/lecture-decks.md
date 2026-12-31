@@ -17,7 +17,8 @@ A TA turns a lecture's slides into accessible circuits for their students, and s
    per box, so the TA can change a box's kind and set boxes aside. Finding again replaces only untouched
    found boxes: boxes the TA drew, moved, retyped or skipped, and boxes already read or reviewed, stay.
    Circuits are read (step 4); pictures, tables, equations and other diagrams are described (below); flowcharts,
-   trees, linked lists and charts answer 400 until they are built.
+   trees, binary trees and linked lists are read into shapes and links (below); charts answer 400 until they are
+   built.
 3. **Fix the boxes.** The TA moves, adds and removes boxes and marks each slide checked
    (`PUT .../slides/<n>/boxes`).
 4. **Read each box.** One job per box crops it and reads the circuit
@@ -47,7 +48,36 @@ These are not read into structure; they get a title, short alt text and an optio
   description, its own copy of the crop) that follows the deck's sharing, as circuits do. 409 and nothing saved
   when the short alt is missing. Decorative boxes are set aside, never described or confirmed.
 
-## Tables (migrations 0008 and 0009)
+## Flowcharts, trees, binary trees and linked lists (migration 0010)
+
+A box of kind `flowchart`, `tree`, `bt` or `ll` is read with the same pipeline as the Upload page (shape
+detector, OCR, link finder; `src/diagrams/pipeline2.py`) through `POST .../diagrams/<d>/process`, with the same
+two reads per box and the same hourly allowance as circuits. The pipeline is heavy, so at most
+`DECK_STRUCTURE_READS_AT_ONCE` (default 2) run in one container at once; a read that waits more than four
+minutes fails with "the server is busy" and is **not** counted against the box's two reads. A box where no
+shapes are found fails with "No images or diagrams found. Add if missing." and saves nothing.
+
+The words (title, alt text, long description) start from the draft the model wrote while it looked at the whole
+slide (below); words the TA already saved are never overwritten by a read. `PATCH` refuses `json_data` for these
+kinds: the shapes and links are corrected in the flowchart editor after confirming. `POST .../describe` also works
+for these boxes. `.../confirm` saves a STEM image of the box's own type (`flowchart`, `tree`, `bt`, `ll`); it needs
+the shapes and links (409 `missing: ["diagram"]`) and alt text; the long description is optional.
+
+**Slide text and drafts.** When the PDF is rendered (in the child process; the PDF is still never stored) the
+page's own text layer is kept in `lecture_slides.text`, and the exact edges of embedded pictures in
+`lecture_slides.image_boxes_json`. Finding figures sends the model the slide image *and* its text (quoted, not
+instructions), and asks it to write `short_alt` and `long_description` for each figure that is not a circuit or
+decorative, using the ASSETS 2026 rules in `prompts/detect.md` (a copy of `src/figures/prompts/describe.md`: change
+them together). The drafts are saved in `lecture_diagrams.draft_alt` / `draft_summary` and served as
+`draft_short_alt` / `draft_summary`; they are a starting point, not saved words (`has_result` stays false).
+`DECK_DRAFT_WORDS=0` turns drafting off. `describe` also gets the slide text as context.
+
+**Snapping.** A found box that overlaps exactly one embedded picture (IoU over 0.4) is widened to include that
+picture's edges, never shrunk and never merged across several pictures (`snap_to_images`). Rotated or cropped
+pages, tiny pictures and full-slide backgrounds are ignored when the edges are recorded. Decks made before
+migration 0010 have no text or edges and behave as before. Idea from PR #5 (Xunmei-liu).
+
+## Tables (migrations 0008, 0009 and 0010)
 
 | Table | Holds |
 |---|---|

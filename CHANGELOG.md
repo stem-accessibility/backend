@@ -13,6 +13,18 @@ database change lists the migration to run **before** deploying (`make migrate`)
   Dockerfile, Procfile, Makefile, tests and docs are updated; entries below keep the old names.
 
 ### Added
+- **Migration 0010: run `make migrate` on every database BEFORE deploying this.** The code reads the new
+  columns on every deck list, so deploying first makes the whole "Your lecture decks" page answer 500 (as
+  happened with 0009). Adds `lecture_slides.text` and `image_boxes_json`, `lecture_diagrams.draft_alt` and
+  `draft_summary`.
+- Lecture decks: flowchart, tree, binary tree and linked-list boxes are read into shapes and links with the
+  Upload pipeline, at most `DECK_STRUCTURE_READS_AT_ONCE` (2) at a time, and confirmed as STEM images of their
+  own type. A box with no shapes says "No images or diagrams found. Add if missing."
+- Lecture decks: the PDF's own text goes to the model with the slide image (quoted, not instructions) and to
+  describe; finding figures also drafts alt text and a long description for each (ASSETS 2026 rules), served as
+  `draft_short_alt` / `draft_summary`. A found box snaps to the one embedded picture it matches (PR #5).
+- Lecture decks accept PDFs of up to 100 pages (`DECK_MAX_PAGES`, was 20) and render for up to 180 s
+  (`DECK_RENDER_TIMEOUT_S`, was 90).
 - Lecture decks: pictures, tables, equations and other diagrams on a slide can now be described and confirmed.
   `POST /lecture-decks/<id>/diagrams/<d>/describe` (job type `describe_lecture_diagram`, counted in the deck's
   hourly model allowance) answers `{short_alt, summary}` without saving anything; `POST .../crop` makes a box's
