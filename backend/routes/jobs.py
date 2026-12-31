@@ -224,6 +224,62 @@ def enqueue_classify_image_job():
     return jsonify({"job_id": job.id, "status": job.status}), 201
 
 
+@jobs_bp.route("/jobs/describe-image", methods=["POST"])
+@require_auth
+def enqueue_describe_image_job():
+    """Write short alt text and a long description for one picture. Form fields: `file`, `allow_llm` =
+    "true" only when the person has agreed to send the picture to the AI model (through OpenRouter)
+    this time, and optionally `what` (a few words saying what kind of figure it is). The job's result is
+    {short_alt, summary, decorative}. Nothing is saved: the person reads and edits the words first."""
+    from backend import llm
+
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return jsonify({"error": "No file provided"}), 400
+    if file.mimetype not in CHART_IMAGE_TYPES:
+        return jsonify({"error": "Upload a PNG, JPEG or WebP image"}), 400
+    if (request.form.get("allow_llm") or "").lower() != "true":
+        return jsonify({
+            "error": "Describing this picture needs the AI model, which sends it to a third party. "
+                     "Agree to that, or write the description yourself.",
+            "needs_ai_consent": True,
+        }), 400
+    if not llm.is_configured():
+        return jsonify({"error": "The AI model is not available right now. Write the description yourself."}), 503
+
+    limit = _max_chart_image_bytes()
+    img_bytes = file.read(limit + 1)
+    if not img_bytes:
+        return jsonify({"error": "Empty file"}), 400
+    if len(img_bytes) > limit:
+        return jsonify({"error": f"Image is larger than {max(limit // (1024 * 1024), 1)} MB"}), 413
+
+    try:
+        per_hour = int(os.environ.get("DESCRIBE_PER_HOUR", "60"))
+    except ValueError:
+        per_hour = 60
+    if not quota.within(g.user_id, ("describe_image",), per_hour):
+        return jsonify({"error": "You have described a lot of pictures in the last hour. Please wait a while "
+                                 "and try again, or write the description yourself."}), 429
+
+    purge_quietly()
+    job = Job(
+        type="describe_image",
+        payload=json.dumps({
+            "image_b64": base64.b64encode(img_bytes).decode("utf-8"),
+            "image_mime": file.mimetype,
+            "what": (request.form.get("what") or "")[:120],
+        }),
+        status="queued",
+        owner_id=g.user_id,
+    )
+    db.session.add(job)
+    db.session.commit()
+    run_inline_if_enabled(job)
+
+    return jsonify({"job_id": job.id, "status": job.status}), 201
+
+
 @jobs_bp.route("/jobs/extract-chart", methods=["POST"])
 @require_auth
 def enqueue_extract_chart_job():

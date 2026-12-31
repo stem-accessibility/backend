@@ -7,6 +7,9 @@ database change lists the migration to run **before** deploying (`make migrate`)
 ## [Unreleased]
 
 ### Added
+- `POST /jobs/describe-image`: writes short alt text (one or two sentences) and a long description (2 to 8
+  sentences, Markdown) for one picture, for a `described` STEM image. Needs `allow_llm=true`; saves nothing and
+  empties the picture from the job like the other image jobs. Settings: `LLM_MODEL_DESCRIBE`, `DESCRIBE_PER_HOUR`.
 - `flask migrate-to-stem-images [--dry-run]`: copies the older charts and long descriptions into STEM image
   rows (`chart` and `described`), keeping their public links, owners and dates and never widening sharing.
   The old rows stay. Safe to run again. See `docs/stem-image-types.md`.

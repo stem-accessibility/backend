@@ -184,6 +184,22 @@ def process_classify_image_job(job: Job, payload: dict):
     complete_job(job, result)
 
 
+def process_describe_image_job(job: Job, payload: dict):
+    """Picture -> short alt text and a long description. Saves nothing; the picture is emptied from the
+    job on every way out, like the classify job."""
+    from backend.figures.describe import DescribeError, describe_image
+
+    try:
+        result = describe_image(
+            base64.b64decode(payload["image_b64"]), payload.get("image_mime") or "image/png", payload.get("what"))
+    except DescribeError as e:
+        fail_job(job, str(e))
+        return
+    finally:
+        job.payload = "{}"
+    complete_job(job, result)
+
+
 # Circuit and lecture deck jobs show their error to the person. Errors they expect are written for
 # that (CircuitJobError, DeckJobError); anything else goes to the server log with its traceback, and
 # the person sees only one of these fixed messages, never the exception text.
@@ -309,6 +325,10 @@ def process_job(job: Job):
 
     if job.type == "classify_image":
         process_classify_image_job(job, payload)
+        return
+
+    if job.type == "describe_image":
+        process_describe_image_job(job, payload)
         return
 
     if job.type == "test":

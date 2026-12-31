@@ -25,6 +25,8 @@ MODEL_SUMMARY = os.environ.get("LLM_MODEL_SUMMARY") or DEFAULT_MODEL
 MODEL_CHART = os.environ.get("LLM_MODEL_CHART") or MODEL_EDGES
 # Saying what kind of figure a picture is. A short answer from a cheap model.
 MODEL_CLASSIFY = os.environ.get("LLM_MODEL_CLASSIFY") or DEFAULT_MODEL
+# Writing alt text and a long description for a picture that has no reader of its own.
+MODEL_DESCRIBE = os.environ.get("LLM_MODEL_DESCRIBE") or DEFAULT_MODEL
 
 _client: Optional[OpenAI] = None
 
