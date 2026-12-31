@@ -17,7 +17,7 @@ from src.guest import client_ip, is_guest_owner, limiter
 from flask import g
 import uuid
 # Import models after initializing db to avoid circular imports
-from src.models import Flowchart, LongDescription, StudentNote
+from src.models import Flowchart, LongDescription, StudentNote, StudentPreference
 from src.image_store import (
     ImageError,
     flowchart_image_data_url,
@@ -615,7 +615,33 @@ def get_published_flowchart(public_slug):
     )
     if not r:
         return error(404, "Not found")
-    return jsonify(serialize_flowchart(r, include_json=True, public_mode=True)), 200
+    out = serialize_flowchart(r, include_json=True, public_mode=True)
+    out["deck"] = _shared_deck_of(r)
+    return jsonify(out), 200
+
+
+def _shared_deck_of(r):
+    """{title, public_slug, page} of the shared lecture deck this figure belongs to, or None.
+
+    Lets the figure's page offer a way back to the deck. Only a deck that is shared (it has a link students can
+    open) is named; a private deck is not revealed."""
+    from src.models import LectureDeck, LectureDiagram
+
+    row = (
+        db.session.query(LectureDeck.title, LectureDeck.public_slug, LectureDiagram.page)
+        .join(LectureDiagram, LectureDiagram.deck_id == LectureDeck.deck_id)
+        .filter(
+            LectureDiagram.flowchart_id == r.flowchart_id,
+            LectureDiagram.status == "confirmed",
+            LectureDeck.deleted_at.is_(None),
+            LectureDeck.is_published.is_(True),
+            LectureDeck.public_slug.isnot(None),
+        )
+        .first()
+    )
+    if not row:
+        return None
+    return {"title": row[0], "public_slug": row[1], "page": row[2]}
 
 
 
@@ -748,27 +774,43 @@ def _clean_note_fields(data):
     return body, target_key, target_label, None
 
 
-@api_bp.route("/p/<public_slug>/notes", methods=["GET"])
-@require_auth
-def list_student_notes(public_slug):
-    r = _published_flowchart_or_none(public_slug)
-    if not r:
-        return error(404, "Not found")
+def _note_family_ids(user_id: str, fc) -> list:
+    """The figures whose notes a student sees together: the original, and every copy of it that they made.
+
+    Notes written on the original show on the student's copies, and notes written on a copy show on the
+    original. A note stays on the figure it was written on, and stays the student's own."""
+    root = fc.cloned_from_id or fc.flowchart_id
+    mine = (
+        Flowchart.query
+        .filter_by(owner_id=user_id, cloned_from_id=root)
+        .filter(Flowchart.deleted_at.is_(None))
+        .all()
+    )
+    ids = {root, fc.flowchart_id}
+    ids.update(c.flowchart_id for c in mine)
+    return sorted(ids)
+
+
+def _own_flowchart_or_none(flowchart_id: str):
+    return (
+        Flowchart.query
+        .filter_by(flowchart_id=flowchart_id, owner_id=g.user_id)
+        .filter(Flowchart.deleted_at.is_(None))
+        .first()
+    )
+
+
+def _notes_list(fc):
     rows = (
         StudentNote.query
-        .filter_by(user_id=g.user_id, flowchart_id=r.flowchart_id)
+        .filter(StudentNote.user_id == g.user_id, StudentNote.flowchart_id.in_(_note_family_ids(g.user_id, fc)))
         .order_by(StudentNote.created_at.asc(), StudentNote.id.asc())
         .all()
     )
     return jsonify({"notes": [_serialize_note(n) for n in rows]}), 200
 
 
-@api_bp.route("/p/<public_slug>/notes", methods=["POST"])
-@require_auth
-def create_student_note(public_slug):
-    r = _published_flowchart_or_none(public_slug)
-    if not r:
-        return error(404, "Not found")
+def _notes_create(fc):
     data = request.get_json(silent=True) or {}
     body, target_key, target_label, err = _clean_note_fields(data)
     if err:
@@ -776,7 +818,7 @@ def create_student_note(public_slug):
     note = StudentNote(
         note_id=str(uuid.uuid4()),
         user_id=g.user_id,
-        flowchart_id=r.flowchart_id,
+        flowchart_id=fc.flowchart_id,
         target_key=target_key,
         target_label=target_label,
         body=body,
@@ -786,15 +828,16 @@ def create_student_note(public_slug):
     return jsonify(_serialize_note(note)), 201
 
 
-@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["PUT"])
-@require_auth
-def update_student_note(public_slug, note_id):
-    r = _published_flowchart_or_none(public_slug)
-    if not r:
-        return error(404, "Not found")
-    note = StudentNote.query.filter_by(
-        note_id=note_id, user_id=g.user_id, flowchart_id=r.flowchart_id
+def _note_in_family(fc, note_id: str):
+    return StudentNote.query.filter(
+        StudentNote.note_id == note_id,
+        StudentNote.user_id == g.user_id,
+        StudentNote.flowchart_id.in_(_note_family_ids(g.user_id, fc)),
     ).first()
+
+
+def _notes_update(fc, note_id: str):
+    note = _note_in_family(fc, note_id)
     if not note:
         return error(404, "Note not found")
     data = request.get_json(silent=True) or {}
@@ -810,20 +853,106 @@ def update_student_note(public_slug, note_id):
     return jsonify(_serialize_note(note)), 200
 
 
-@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["DELETE"])
-@require_auth
-def delete_student_note(public_slug, note_id):
-    r = _published_flowchart_or_none(public_slug)
-    if not r:
-        return error(404, "Not found")
-    note = StudentNote.query.filter_by(
-        note_id=note_id, user_id=g.user_id, flowchart_id=r.flowchart_id
-    ).first()
+def _notes_delete(fc, note_id: str):
+    note = _note_in_family(fc, note_id)
     if not note:
         return error(404, "Note not found")
     db.session.delete(note)
     db.session.commit()
     return jsonify({"deleted": True}), 200
+
+
+# Notes on a shared figure, by its link.
+@api_bp.route("/p/<public_slug>/notes", methods=["GET"])
+@require_auth
+def list_student_notes(public_slug):
+    r = _published_flowchart_or_none(public_slug)
+    return _notes_list(r) if r else error(404, "Not found")
+
+
+@api_bp.route("/p/<public_slug>/notes", methods=["POST"])
+@require_auth
+def create_student_note(public_slug):
+    r = _published_flowchart_or_none(public_slug)
+    return _notes_create(r) if r else error(404, "Not found")
+
+
+@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["PUT"])
+@require_auth
+def update_student_note(public_slug, note_id):
+    r = _published_flowchart_or_none(public_slug)
+    return _notes_update(r, note_id) if r else error(404, "Not found")
+
+
+@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["DELETE"])
+@require_auth
+def delete_student_note(public_slug, note_id):
+    r = _published_flowchart_or_none(public_slug)
+    return _notes_delete(r, note_id) if r else error(404, "Not found")
+
+
+# The same notes on a figure the student owns (their copy), which has no public link.
+@api_bp.route("/flowcharts/<flowchart_id>/notes", methods=["GET"])
+@require_auth
+def list_my_figure_notes(flowchart_id):
+    r = _own_flowchart_or_none(flowchart_id)
+    return _notes_list(r) if r else error(404, "Not found")
+
+
+@api_bp.route("/flowcharts/<flowchart_id>/notes", methods=["POST"])
+@require_auth
+def create_my_figure_note(flowchart_id):
+    r = _own_flowchart_or_none(flowchart_id)
+    return _notes_create(r) if r else error(404, "Not found")
+
+
+@api_bp.route("/flowcharts/<flowchart_id>/notes/<note_id>", methods=["PUT"])
+@require_auth
+def update_my_figure_note(flowchart_id, note_id):
+    r = _own_flowchart_or_none(flowchart_id)
+    return _notes_update(r, note_id) if r else error(404, "Not found")
+
+
+@api_bp.route("/flowcharts/<flowchart_id>/notes/<note_id>", methods=["DELETE"])
+@require_auth
+def delete_my_figure_note(flowchart_id, note_id):
+    r = _own_flowchart_or_none(flowchart_id)
+    return _notes_delete(r, note_id) if r else error(404, "Not found")
+
+
+# A student's reading and download settings, one set per account.
+@api_bp.route("/me/preferences", methods=["GET"])
+@require_auth
+def get_my_preferences():
+    from src.preferences import merged
+
+    row = StudentPreference.query.filter_by(user_id=g.user_id).first()
+    try:
+        stored = json.loads(row.data) if row and row.data else {}
+    except ValueError:
+        stored = {}
+    return jsonify({"preferences": merged(stored)}), 200
+
+
+@api_bp.route("/me/preferences", methods=["PUT"])
+@require_auth
+def put_my_preferences():
+    from src.preferences import PreferenceError, clean_preferences, merged
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error(400, "Send the settings as JSON.")
+    try:
+        clean = clean_preferences(data.get("preferences", data), strict=True)
+    except PreferenceError as e:
+        return error(400, str(e))
+    row = StudentPreference.query.filter_by(user_id=g.user_id).first()
+    if row is None:
+        row = StudentPreference(user_id=g.user_id, data="{}")
+        db.session.add(row)
+    row.data = json.dumps(merged(clean))
+    db.session.commit()
+    return jsonify({"preferences": merged(clean)}), 200
 
 
 MAX_QA_QUESTION_LENGTH = 500
