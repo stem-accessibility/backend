@@ -631,7 +631,7 @@ def _diagram_sharing(deck):
 def confirm_diagram(deck_id, diagram_id):
     """Save the diagram as its own STEM image (or update the one it already has).
 
-    Answers 409, saving nothing, when part of it is missing, and lists what (circuit, short_alt,
+    Answers 409, saving nothing, when part of it is missing, and lists what (circuit, diagram, data,
     summary), so nothing is dropped silently.
     """
     from src.circuits.storage import circuit_of
@@ -660,8 +660,7 @@ def confirm_diagram(deck_id, diagram_id):
             missing.append("data")
     elif not described and circuit_of(result.get("json_data")) is None:
         missing.append("circuit")
-    if not (result.get("short_alt") or "").strip():
-        missing.append("short_alt")
+    # Alt text may be empty: the deck page warns the TA about images that have none, but does not block them.
     # A described image's long description is optional, as when it is made one picture at a time.
     if not (described or structured or charted) and not (result.get("summary") or "").strip():
         missing.append("summary")
@@ -695,7 +694,7 @@ def confirm_diagram(deck_id, diagram_id):
         db.session.add(row)
     row.json_data = json.dumps(json_data)
     row.title = (result.get("title") or "").strip() or (d.what or "").strip() or f"{deck.title} - slide {d.page}"
-    row.short_alt = result["short_alt"]
+    row.short_alt = result.get("short_alt") or ""
     row.summary = result.get("summary") or ""
     # The STEM image gets its own copy of the crop, so editing or deleting its image never
     # touches the deck's crop.

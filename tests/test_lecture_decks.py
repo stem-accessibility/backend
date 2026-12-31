@@ -347,8 +347,8 @@ class DeckFlowTests(unittest.TestCase):
             r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/process")
             self.assertEqual(r.status_code, 400, kind)
             r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes[kind]['diagram_id']}/confirm", json={})
-            # A decorative box is never confirmed; a photograph can be, once its alt text is written.
-            self.assertEqual(r.status_code, 400 if kind == "decorative" else 409, kind)
+            # A decorative box is never confirmed; a photograph can be, even before alt text is written.
+            self.assertEqual(r.status_code, 400 if kind == "decorative" else 201, kind)
         r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{boxes['circuit']['diagram_id']}/process")
         self.assertEqual(r.status_code, 201, r.get_json())
 
@@ -522,7 +522,7 @@ class DeckFlowTests(unittest.TestCase):
         diagram_id = self.boxes(d["deck_id"], 1, [{"box": [250, 300, 750, 800]}]).get_json()["diagrams"][0]["diagram_id"]
         r = self.c.post(f"/lecture-decks/{d['deck_id']}/diagrams/{diagram_id}/confirm")
         self.assertEqual(r.status_code, 409)
-        self.assertEqual(r.get_json()["missing"], ["circuit", "short_alt", "summary"])
+        self.assertEqual(r.get_json()["missing"], ["circuit", "summary"])
         with self.app.app_context():
             self.assertEqual(Flowchart.query.filter_by(title="Week 3 - slide 1").count(), 0)
 
@@ -621,12 +621,13 @@ class DeckFlowTests(unittest.TestCase):
     def test_confirming_a_described_box_makes_a_described_stem_image_with_its_picture(self):
         deck_id, did = self.described_box()
         self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/crop")
-        # Nothing to confirm until the alt text is written; the long description is optional.
-        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
-        self.assertEqual((r.status_code, r.get_json()["missing"]), (409, ["short_alt"]))
-        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "A heart in section."})
+        # Alt text may be empty (the deck page warns about it); the long description is optional too.
         r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
         self.assertEqual(r.status_code, 201, r.get_json())
+        self.assertEqual(self.c.get(f"/get/{r.get_json()['flowchart_id']}").get_json()["short_alt"], "")
+        self.c.patch(f"/lecture-decks/{deck_id}/diagrams/{did}", json={"short_alt": "A heart in section."})
+        r = self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/confirm")
+        self.assertEqual(r.status_code, 200, r.get_json())  # the same STEM image, updated
         fid = r.get_json()["flowchart_id"]
         row = self.c.get(f"/get/{fid}").get_json()
         self.assertEqual(row["flowchart_type"], "described")
