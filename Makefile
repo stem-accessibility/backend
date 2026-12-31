@@ -1,4 +1,4 @@
-# Usage: make test | make run | make migrate | make migration m="add foo column" | make migration-status | make image | make deploy-image
+# Usage: make test | make run | make migrate | make migrate-staging | make migration m="add foo column" | make migration-status | make image | make deploy-image
 VENV := .venv
 PYTHON := $(VENV)/bin/python
 FLASK := $(VENV)/bin/flask
@@ -12,6 +12,12 @@ run:                ## start the dev server on http://localhost:4999
 
 migrate:            ## apply pending migrations to DATABASE_URL
 	$(FLASK) db upgrade
+
+migrate-staging:    ## apply pending migrations to the staging database (reads .env.staging; prints the host first)
+	@test -f .env.staging || { echo ".env.staging not found in backend/"; exit 1; }
+	@set -a; . ./.env.staging; set +a; \
+	$(PYTHON) -c "import os, sys; from urllib.parse import urlparse; u = os.environ.get('DATABASE_URL'); sys.exit('DATABASE_URL is not set in .env.staging') if not u else print('Migrating', urlparse(u).hostname, urlparse(u).path)" && \
+	$(FLASK) db current && $(FLASK) db upgrade && $(FLASK) db current
 
 migration:          ## autogenerate a migration from model changes (review it!)
 	$(FLASK) db migrate -m "$(m)"

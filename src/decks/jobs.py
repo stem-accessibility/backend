@@ -276,7 +276,7 @@ def read_structure(crop: bytes, diagram: LectureDiagram) -> dict:
     if not slots.acquire(timeout=STRUCTURE_WAIT_SECONDS):
         diagram.attempts = max(0, diagram.attempts - 1)
         db.session.commit()
-        raise DeckJobError("The server is busy reading other diagrams. Please try again in a minute. "
+        raise DeckJobError("The server is busy reading other figures. Please try again in a minute. "
                            "This did not use up one of this box's reads.")
     try:
         data = _run_structure_pipeline(crop)
@@ -288,7 +288,7 @@ def read_structure(crop: bytes, diagram: LectureDiagram) -> dict:
     finally:
         slots.release()
     if not isinstance(data, dict) or not data.get("nodes"):
-        raise DeckJobError("No images or diagrams found. Add if missing.")
+        raise DeckJobError("No figures found. Add if missing.")
     return {"json_data": data, "title": (diagram.what or "").strip(),
             "short_alt": diagram.draft_alt or "", "summary": diagram.draft_summary or "",
             "warnings": []}

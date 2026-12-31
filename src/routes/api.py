@@ -17,7 +17,7 @@ from src.guest import client_ip, is_guest_owner, limiter
 from flask import g
 import uuid
 # Import models after initializing db to avoid circular imports
-from src.models import Flowchart, LongDescription
+from src.models import Flowchart, LongDescription, StudentNote
 from src.image_store import (
     ImageError,
     flowchart_image_data_url,
@@ -124,7 +124,10 @@ def serialize_flowchart(r: Flowchart, include_json: bool = True, public_mode: bo
         "public_slug": getattr(r, "public_slug", None),
         "published_at": r.published_at.isoformat() if getattr(r, "published_at", None) else None,
         "deleted_at": r.deleted_at.isoformat() if getattr(r, "deleted_at", None) else None,
+        "cloned_from_slug": getattr(r, "cloned_from_slug", None),
     }
+    if not public_mode:
+        payload["cloned_from_id"] = getattr(r, "cloned_from_id", None)
     if include_json:
         payload["json_data"] = json.loads(r.json_data) if r.json_data else None
     return payload
@@ -628,6 +631,280 @@ def get_published_flowchart_image(public_slug):
     if not url:
         return error(404, "Not found")
     return jsonify({"image_data_url": url, "image_mime": r.image_mime}), 200
+
+
+def _published_flowchart_or_none(public_slug: str):
+    return (
+        Flowchart.query
+        .filter_by(public_slug=public_slug, is_published=True)
+        .filter(Flowchart.deleted_at.is_(None))
+        .first()
+    )
+
+
+@api_bp.route("/p/<public_slug>/clone", methods=["POST"])
+@require_auth
+def clone_published_flowchart(public_slug):
+    """Copy a published STEM image into the signed-in user's private workspace so they can edit it."""
+    clone_limit = int(os.environ.get("CLONES_PER_HOUR", "30"))
+    if not limiter.allow(f"clone:{g.user_id}", clone_limit, 3600):
+        return error(429, "You have made a lot of copies in the last hour. Please wait a while and try again.")
+
+    source = _published_flowchart_or_none(public_slug)
+    if not source:
+        return error(404, "Not found")
+
+    try:
+        raw_json = json.loads(source.json_data) if source.json_data else {}
+        stored_json = json_data_for_type(
+            source.flowchart_type,
+            raw_json,
+            previous_json_data=source.json_data,
+        )
+    except _CircuitRejected as e:
+        return circuit_error(e)
+    except ValueError:
+        print("Validation error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(400, "This figure could not be copied because its stored data is invalid.")
+
+    base_title = (source.title or "").strip()
+    clone_title = f"{base_title} (Copy)" if base_title else "Untitled copy"
+
+    clone = Flowchart(
+        flowchart_id=str(uuid.uuid4()),
+        owner_id=g.user_id,
+        flowchart_type=source.flowchart_type,
+        json_data=json.dumps(stored_json),
+        title=clone_title,
+        short_alt=source.short_alt,
+        summary=source.summary,
+        is_published=False,
+        visibility="private",
+        image_public=False,
+        cloned_from_id=source.flowchart_id,
+        cloned_from_slug=source.public_slug,
+    )
+
+    try:
+        # Respect the original owner's image privacy: only copy the picture when image_public is True.
+        if source.image_public:
+            url = flowchart_image_data_url(source)
+            if url:
+                set_flowchart_image(clone, url)
+
+        db.session.add(clone)
+        db.session.commit()
+    except ImageError:
+        db.session.rollback()
+        print("Image error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(400, "Could not copy the image attached to this figure.")
+    except Exception:
+        db.session.rollback()
+        print("Error in POST /p/<slug>/clone:", traceback.format_exc())
+        return error(500, "Could not make a copy right now. Please try again.")
+
+    return jsonify(serialize_flowchart(clone, include_json=True)), 201
+
+
+def _serialize_note(n: StudentNote):
+    return {
+        "note_id": n.note_id,
+        "flowchart_id": n.flowchart_id,
+        "target_key": n.target_key,
+        "target_label": n.target_label,
+        "body": n.body,
+        "created_at": n.created_at.isoformat() if n.created_at else None,
+        "updated_at": n.updated_at.isoformat() if n.updated_at else None,
+    }
+
+
+MAX_NOTE_BODY_LENGTH = 10000
+
+
+def _clean_note_fields(data):
+    body = data.get("body")
+    if not isinstance(body, str) or not body.strip():
+        return None, None, None, "Write a note before saving."
+    body = body.strip()
+    if len(body) > MAX_NOTE_BODY_LENGTH:
+        return None, None, None, f"Notes can be at most {MAX_NOTE_BODY_LENGTH} characters."
+
+    raw_key = data.get("target_key")
+    if raw_key is None or raw_key == "":
+        target_key = None
+    elif isinstance(raw_key, str):
+        target_key = raw_key.strip()[:128] or None
+    else:
+        return None, None, None, "target_key must be text."
+
+    raw_label = data.get("target_label")
+    if raw_label is None or raw_label == "":
+        target_label = None
+    elif isinstance(raw_label, str):
+        target_label = raw_label.strip()[:200] or None
+    else:
+        return None, None, None, "target_label must be text."
+
+    return body, target_key, target_label, None
+
+
+@api_bp.route("/p/<public_slug>/notes", methods=["GET"])
+@require_auth
+def list_student_notes(public_slug):
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+    rows = (
+        StudentNote.query
+        .filter_by(user_id=g.user_id, flowchart_id=r.flowchart_id)
+        .order_by(StudentNote.created_at.asc(), StudentNote.id.asc())
+        .all()
+    )
+    return jsonify({"notes": [_serialize_note(n) for n in rows]}), 200
+
+
+@api_bp.route("/p/<public_slug>/notes", methods=["POST"])
+@require_auth
+def create_student_note(public_slug):
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+    data = request.get_json(silent=True) or {}
+    body, target_key, target_label, err = _clean_note_fields(data)
+    if err:
+        return error(400, err)
+    note = StudentNote(
+        note_id=str(uuid.uuid4()),
+        user_id=g.user_id,
+        flowchart_id=r.flowchart_id,
+        target_key=target_key,
+        target_label=target_label,
+        body=body,
+    )
+    db.session.add(note)
+    db.session.commit()
+    return jsonify(_serialize_note(note)), 201
+
+
+@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["PUT"])
+@require_auth
+def update_student_note(public_slug, note_id):
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+    note = StudentNote.query.filter_by(
+        note_id=note_id, user_id=g.user_id, flowchart_id=r.flowchart_id
+    ).first()
+    if not note:
+        return error(404, "Note not found")
+    data = request.get_json(silent=True) or {}
+    body, target_key, target_label, err = _clean_note_fields(data)
+    if err:
+        return error(400, err)
+    note.body = body
+    if "target_key" in data:
+        note.target_key = target_key
+    if "target_label" in data:
+        note.target_label = target_label
+    db.session.commit()
+    return jsonify(_serialize_note(note)), 200
+
+
+@api_bp.route("/p/<public_slug>/notes/<note_id>", methods=["DELETE"])
+@require_auth
+def delete_student_note(public_slug, note_id):
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+    note = StudentNote.query.filter_by(
+        note_id=note_id, user_id=g.user_id, flowchart_id=r.flowchart_id
+    ).first()
+    if not note:
+        return error(404, "Note not found")
+    db.session.delete(note)
+    db.session.commit()
+    return jsonify({"deleted": True}), 200
+
+
+MAX_QA_QUESTION_LENGTH = 500
+
+
+@api_bp.route("/p/<public_slug>/ask", methods=["POST"])
+@require_auth
+def ask_about_published_flowchart(public_slug):
+    """Answer a signed-in student's question about a published STEM image.
+
+    Uses deterministic structural lookup first (zero latency, zero hallucination), and falls back
+    to the configured OpenRouter model with a per-user hourly quota for open-ended questions.
+    """
+    from src import llm
+    from src.figures.qa import answer_locally, build_qa_context, build_qa_prompt
+    from src.jobs import quota
+
+    if not limiter.allow(f"qa_req:{g.user_id}", 120, 3600):
+        return error(429, "You have asked a lot of questions recently. Please wait a while and try again.")
+
+    r = _published_flowchart_or_none(public_slug)
+    if not r:
+        return error(404, "Not found")
+
+    data = request.get_json(silent=True) or {}
+    question = data.get("question")
+    if not isinstance(question, str) or not question.strip():
+        return error(400, "Write a question before asking.")
+    question = question.strip()
+    if len(question) > MAX_QA_QUESTION_LENGTH:
+        return error(400, f"Questions can be at most {MAX_QA_QUESTION_LENGTH} characters.")
+
+    try:
+        json_data = json.loads(r.json_data) if r.json_data else {}
+    except Exception:
+        json_data = {}
+
+    local_answer = answer_locally(r.flowchart_type, question, json_data)
+    if local_answer:
+        return jsonify({"answer": local_answer, "source": "local"}), 200
+
+    if not llm.is_configured():
+        return jsonify({
+            "answer": (
+                "AI question answering is not enabled on this server, so only direct structural questions "
+                "(such as counts, chart min/max/average, circuit inputs/outputs/expressions/truth-table lookups, "
+                "or node connections) can be answered automatically."
+            ),
+            "source": "local",
+        }), 200
+
+    qa_limit = int(os.environ.get("QA_AI_CALLS_PER_HOUR", "40"))
+    if not quota.within(g.user_id, ("diagram_qa",), qa_limit):
+        return error(429, "You have reached your hourly limit for AI questions. Please try again later.")
+
+    quota.record(g.user_id, "diagram_qa", {"slug": public_slug})
+
+    context = build_qa_context(
+        title=r.title,
+        flowchart_type=r.flowchart_type,
+        short_alt=r.short_alt,
+        summary=r.summary,
+        json_data=json_data,
+    )
+    prompt = build_qa_prompt(context, question)
+    try:
+        answer = llm.complete(
+            prompt,
+            model=llm.MODEL_SUMMARY,
+            temperature=0.2,
+            max_tokens=500,
+            retries=1,
+        )
+    except Exception:
+        print("Error in POST /p/<slug>/ask:", traceback.format_exc())
+        return error(502, "Could not get an answer from the AI model right now. Please try again.")
+
+    if not answer:
+        return error(502, "The AI model returned an empty answer. Please try again.")
+
+    return jsonify({"answer": answer, "source": "ai", "model": llm.MODEL_SUMMARY}), 200
 
 # -------- Repo visibility (discoverability) --------
 @api_bp.route("/research/<flowchart_id>", methods=["POST"])

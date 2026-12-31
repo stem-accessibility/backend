@@ -722,7 +722,7 @@ class DeckFlowTests(unittest.TestCase):
         deck_id, did = self.structure_box()
         j = self.read_structure(deck_id, did, graph={"nodes": [], "edges": []})
         self.assertEqual(j["status"], "failed")
-        self.assertEqual(j["error"], "No images or diagrams found. Add if missing.")
+        self.assertEqual(j["error"], "No figures found. Add if missing.")
         got = self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()
         self.assertEqual((got["status"], got["has_result"], got["attempts_left"]), ("error", False, 1))
         # Words alone are not enough to confirm: the shapes and links are missing.
@@ -742,7 +742,7 @@ class DeckFlowTests(unittest.TestCase):
             slots.return_value.acquire.return_value = False
             j = self.job(self.c.post(f"/lecture-decks/{deck_id}/diagrams/{did}/process"))
         self.assertEqual(j["status"], "failed")
-        self.assertIn("busy reading other diagrams", j["error"])
+        self.assertIn("busy reading other figures", j["error"])
         self.assertEqual(self.c.get(f"/lecture-decks/{deck_id}/diagrams/{did}").get_json()["attempts_left"], 2)
 
     def test_reading_again_keeps_the_words_the_ta_wrote_and_the_shapes_cannot_be_patched(self):
