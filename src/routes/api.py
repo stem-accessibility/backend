@@ -237,6 +237,28 @@ def parse_mermaid():
         return jsonify({'error': f'Internal Server Error: {str(e)}'}), 500
 
 # -------- Flowchart CRUD --------
+def deck_of_images(flowchart_ids):
+    """{flowchart_id: (deck_id, title, public_slug)} for STEM images that came from a lecture deck that still exists.
+
+    The lists show such images as part of their deck, not one by one. A deleted deck gives its images back."""
+    ids = [i for i in flowchart_ids if i]
+    if not ids:
+        return {}
+    from src.models import LectureDeck, LectureDiagram
+
+    found = {}
+    for chunk_start in range(0, len(ids), 500):
+        chunk = ids[chunk_start:chunk_start + 500]
+        q = (
+            db.session.query(LectureDiagram.flowchart_id, LectureDeck.deck_id, LectureDeck.title, LectureDeck.public_slug)
+            .join(LectureDeck, LectureDeck.deck_id == LectureDiagram.deck_id)
+            .filter(LectureDiagram.flowchart_id.in_(chunk), LectureDeck.deleted_at.is_(None))
+        )
+        for fid, did, title, slug in q.all():
+            found[fid] = (did, title, slug)
+    return found
+
+
 @api_bp.route("/flowcharts", methods=["GET"])
 @require_auth
 def list_flowcharts():
@@ -247,7 +269,14 @@ def list_flowcharts():
         .order_by(Flowchart.created_at.desc())
         .all()
     )
-    return jsonify([serialize_flowchart(r, include_json=False) for r in rows]), 200
+    decks = deck_of_images([r.flowchart_id for r in rows])
+    out = []
+    for r in rows:
+        item = serialize_flowchart(r, include_json=False)
+        if r.flowchart_id in decks:
+            item["deck_id"] = decks[r.flowchart_id][0]
+        out.append(item)
+    return jsonify(out), 200
 
 @api_bp.route("/flowcharts", methods=["POST"])
 @require_auth
@@ -641,7 +670,28 @@ def list_repo_flowcharts():
         .order_by(Flowchart.published_at.desc().nullslast())
         .all()
     )
-    return jsonify([serialize_flowchart(r, include_json=False, public_mode=True) for r in rows]), 200
+    out = [serialize_flowchart(r, include_json=False, public_mode=True) for r in rows]
+    # A lecture deck shared publicly is one item here, linking to its student page. Its images are reachable
+    # by link only, so they are not listed one by one.
+    from src.models import LectureDeck, LectureDiagram
+
+    decks = (
+        LectureDeck.query.filter_by(visibility="public", is_published=True)
+        .filter(LectureDeck.deleted_at.is_(None))
+        .order_by(LectureDeck.published_at.desc().nullslast())
+        .all()
+    )
+    for d in decks:
+        n = LectureDiagram.query.filter_by(deck_id=d.deck_id, status="confirmed", skipped=False).count()
+        out.append({
+            "item_type": "deck",
+            "deck_id": d.deck_id,
+            "title": d.title,
+            "public_slug": d.public_slug,
+            "published_at": d.published_at.isoformat() if d.published_at else None,
+            "images": n,
+        })
+    return jsonify(out), 200
 
 # ----- Pilot Specific Help ----- #
 @api_bp.route("/flowcharts/<flowchart_id>/finalize-export", methods=["POST"])
